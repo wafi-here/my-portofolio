@@ -10,10 +10,10 @@ import React, {
 } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
-import { PerspectiveCamera } from "@react-three/drei";
+import { PerspectiveCamera, useGLTF } from "@react-three/drei";
 import {
   BallCollider,
-  CuboidCollider,
+  CapsuleCollider,
   Physics,
   RigidBody,
   type RapierRigidBody,
@@ -24,48 +24,9 @@ import {
   useScenePreferences,
 } from "./SceneCanvas";
 
-type MaterialVariant = "cobalt" | "ceramic" | "obsidian" | "steel";
-
-interface CrossNodeSpec {
-  id: number;
-  variant: MaterialVariant;
-  position: [number, number, number];
-  rotation: [number, number, number];
-  scale: number;
-}
-
-const CLUSTER_OFFSET_X = 0.2;
-
-// Deterministic layout matching Wafi's palette (no SSR/client hydration mismatch)
-const CROSS_SPECS: CrossNodeSpec[] = [
-  { id: 0, variant: "cobalt", position: [0.0, 0.2, 0.4], rotation: [0.4, 0.5, 0.2], scale: 1.05 },
-  { id: 1, variant: "ceramic", position: [-2.1, 1.1, -0.4], rotation: [1.1, 0.3, 0.7], scale: 0.96 },
-  { id: 2, variant: "obsidian", position: [2.2, -0.8, -0.3], rotation: [0.2, 1.2, 0.5], scale: 1.0 },
-  { id: 3, variant: "ceramic", position: [1.7, 1.4, -1.0], rotation: [0.8, 0.9, 0.1], scale: 0.88 },
-  { id: 4, variant: "obsidian", position: [-1.8, -1.3, 0.3], rotation: [0.5, 0.2, 1.0], scale: 0.92 },
-  { id: 5, variant: "cobalt", position: [-0.3, -1.8, -1.2], rotation: [1.3, 0.6, 0.4], scale: 0.86 },
-  { id: 6, variant: "ceramic", position: [0.5, 1.9, -1.4], rotation: [0.3, 1.4, 0.8], scale: 0.82 },
-  { id: 7, variant: "steel", position: [-2.8, -0.1, -1.1], rotation: [0.9, 0.4, 1.2], scale: 0.84 },
-  { id: 8, variant: "cobalt", position: [2.9, 0.6, -0.8], rotation: [0.6, 1.1, 0.3], scale: 0.9 },
-  { id: 9, variant: "obsidian", position: [0.9, -1.4, 0.9], rotation: [1.0, 0.8, 0.6], scale: 0.8 },
-  { id: 10, variant: "ceramic", position: [-1.1, 1.6, 0.8], rotation: [0.2, 0.7, 1.1], scale: 0.84 },
-  { id: 11, variant: "obsidian", position: [-0.2, 0.1, -1.9], rotation: [0.7, 0.3, 0.9], scale: 0.94 },
-];
-
-const BAR_AXES: [number, number, number][] = [
-  [0, 0, 0],
-  [0, 0, Math.PI / 2],
-  [Math.PI / 2, 0, 0],
-];
-
-const CAP_OFFSETS: [number, number, number][] = [
-  [0.95, 0, 0],
-  [-0.95, 0, 0],
-  [0, 0.95, 0],
-  [0, -0.95, 0],
-  [0, 0, 0.95],
-  [0, 0, -0.95],
-];
+const MODEL_PATH = "/linux-char.glb";
+const TARGET_MODEL_SIZE = 3.85;
+const CLUSTER_OFFSET_X = 0.05;
 
 const FLUID_VERTEX_SHADER = /* glsl */ `
   varying vec2 vUv;
@@ -108,57 +69,21 @@ const FLUID_FRAGMENT_SHADER = /* glsl */ `
     vec3 tint = mix(periwinkle, cobalt, clamp(cursorGlow * 1.15, 0.0, 1.0));
     tint = mix(tint, cyanIridescent, iridescence * 0.35 * clamp(speed + 0.2, 0.0, 1.0));
 
+    // Feather smoothly toward edges so no rectangular shader seam shows over #f4f7fb
+    float edgeFade = smoothstep(0.56, 0.22, length(vUv - 0.5));
     float field = clamp(
-      cursorGlow * 0.34 +
+      (cursorGlow * 0.34 +
         abs(ripple) * (0.04 + speed * 0.11) +
-        max(0.0, ambientWave) * 0.045,
+        max(0.0, ambientWave) * 0.045) *
+        edgeFade,
       0.0,
-      0.42
+      0.4
     );
 
     vec3 color = mix(iceBase, tint, clamp(cursorGlow * 0.85 + 0.25, 0.0, 1.0));
     gl_FragColor = vec4(color, field);
   }
 `;
-
-interface CrossMeshGroupProps {
-  scale: number;
-  barGeometry: THREE.CylinderGeometry;
-  capGeometry: THREE.SphereGeometry;
-  material: THREE.MeshPhysicalMaterial;
-}
-
-function CrossMeshGroup({
-  scale,
-  barGeometry,
-  capGeometry,
-  material,
-}: CrossMeshGroupProps) {
-  return (
-    <group scale={scale}>
-      {BAR_AXES.map((rot, idx) => (
-        <mesh
-          key={`bar-${idx}`}
-          geometry={barGeometry}
-          material={material}
-          rotation={rot}
-          castShadow
-          receiveShadow
-        />
-      ))}
-      {CAP_OFFSETS.map((pos, idx) => (
-        <mesh
-          key={`cap-${idx}`}
-          geometry={capGeometry}
-          material={material}
-          position={pos}
-          castShadow
-          receiveShadow
-        />
-      ))}
-    </group>
-  );
-}
 
 function FluidBackdropPlane({ reducedMotion }: { reducedMotion: boolean }) {
   const meshRef = useRef<THREE.Mesh>(null);
@@ -256,129 +181,190 @@ function FluidBackdropPlane({ reducedMotion }: { reducedMotion: boolean }) {
   );
 }
 
-interface StaticCrossClusterProps {
-  barGeometry: THREE.CylinderGeometry;
-  capGeometry: THREE.SphereGeometry;
-  materials: Record<MaterialVariant, THREE.MeshPhysicalMaterial>;
-  reducedMotion: boolean;
+/**
+ * Loads and normalizes /public/linux-char.glb so its bounding box is centered
+ * at [0, 0, 0] and scaled uniformly to TARGET_MODEL_SIZE.
+ */
+function NormalizedLinuxModel() {
+  const { scene } = useGLTF(MODEL_PATH);
+
+  const centeredGroup = useMemo(() => {
+    const root = new THREE.Group();
+    const clone = scene.clone(true);
+    clone.updateMatrixWorld(true);
+
+    const box = new THREE.Box3().setFromObject(clone);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+
+    const maxDim = Math.max(size.x, size.y, size.z) || 1;
+    const scale = TARGET_MODEL_SIZE / maxDim;
+
+    clone.scale.multiplyScalar(scale);
+    clone.position.set(
+      -center.x * scale,
+      -center.y * scale,
+      -center.z * scale
+    );
+
+    clone.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
+    });
+
+    root.add(clone);
+    return root;
+  }, [scene]);
+
+  return <primitive object={centeredGroup} />;
 }
 
-/**
- * Lightweight immediate render shown before Rapier WASM finishes initializing
- * (or permanently under prefers-reduced-motion) so startup never blocks.
- */
-function StaticCrossCluster({
-  barGeometry,
-  capGeometry,
-  materials,
-  reducedMotion,
-}: StaticCrossClusterProps) {
-  const groupRef = useRef<THREE.Group>(null);
-
-  useFrame((state) => {
-    if (!groupRef.current || reducedMotion) return;
-    const t = state.clock.getElapsedTime();
-    groupRef.current.rotation.y = Math.sin(t * 0.25) * 0.08;
-    groupRef.current.position.y = Math.sin(t * 0.4) * 0.06;
-  });
-
+function StaticPlaceholderSculpture() {
   return (
-    <group ref={groupRef} position={[CLUSTER_OFFSET_X, 0, 0]}>
-      {CROSS_SPECS.map((spec) => (
-        <group
-          key={spec.id}
-          position={spec.position}
-          rotation={spec.rotation}
-        >
-          <CrossMeshGroup
-            scale={spec.scale}
-            barGeometry={barGeometry}
-            capGeometry={capGeometry}
-            material={materials[spec.variant]}
-          />
-        </group>
-      ))}
+    <group position={[CLUSTER_OFFSET_X, 0, 0]}>
+      <mesh>
+        <capsuleGeometry args={[0.9, 1.35, 16, 28]} />
+        <meshStandardMaterial color="#10131a" roughness={0.35} metalness={0.2} />
+      </mesh>
     </group>
   );
 }
 
-interface CrossBodyProps {
-  spec: CrossNodeSpec;
-  barGeometry: THREE.CylinderGeometry;
-  capGeometry: THREE.SphereGeometry;
-  material: THREE.MeshPhysicalMaterial;
-  reducedMotion: boolean;
-  registerBody: (id: number, body: RapierRigidBody | null) => void;
+interface InteractiveSpinState {
+  dragging: boolean;
+  lastX: number;
+  lastY: number;
+  yaw: number;
+  pitch: number;
+  moved: boolean;
 }
 
-function CrossBody({
-  spec,
-  barGeometry,
-  capGeometry,
-  material,
+function StaticLinuxHero({
   reducedMotion,
-  registerBody,
-}: CrossBodyProps) {
-  const bodyRef = useRef<RapierRigidBody>(null);
-  const impulse = useMemo(() => new THREE.Vector3(), []);
-  const initialPosition = useMemo<[number, number, number]>(
-    () => [
-      spec.position[0] + CLUSTER_OFFSET_X,
-      spec.position[1],
-      spec.position[2],
-    ],
-    [spec.position]
-  );
+  spinStateRef,
+}: {
+  reducedMotion: boolean;
+  spinStateRef: React.MutableRefObject<InteractiveSpinState>;
+}) {
+  const groupRef = useRef<THREE.Group>(null);
 
-  useFrame((_, delta) => {
-    const api = bodyRef.current;
-    if (!api || reducedMotion) return;
+  useFrame((state, delta) => {
+    const group = groupRef.current;
+    if (!group) return;
 
     const dt = Math.min(delta, 0.05);
-    const t = api.translation();
+    const damp = reducedMotion ? 1 : 1 - Math.exp(-dt * 7);
+    const t = state.clock.getElapsedTime();
 
-    // Soft spring pull toward cluster center (aligned with StaticCrossCluster X offset)
-    impulse
-      .set(CLUSTER_OFFSET_X - t.x, -t.y, -t.z)
-      .multiplyScalar(dt * 16 * spec.scale);
+    const idleYaw = reducedMotion ? -0.25 : Math.sin(t * 0.45) * 0.22 - 0.15;
+    const idlePitch = reducedMotion ? 0 : Math.sin(t * 0.6) * 0.05;
+    const pointerYaw = reducedMotion ? 0 : state.pointer.x * 0.35;
+    const pointerPitch = reducedMotion ? 0 : -state.pointer.y * 0.2;
 
-    api.applyImpulse(impulse, true);
+    const targetYaw = spinStateRef.current.yaw + idleYaw + pointerYaw;
+    const targetPitch = THREE.MathUtils.clamp(
+      spinStateRef.current.pitch + idlePitch + pointerPitch,
+      -0.65,
+      0.65
+    );
+
+    group.rotation.y = THREE.MathUtils.lerp(group.rotation.y, targetYaw, damp);
+    group.rotation.x = THREE.MathUtils.lerp(group.rotation.x, targetPitch, damp);
+    group.position.y = reducedMotion ? 0 : Math.sin(t * 0.85) * 0.1;
   });
 
-  const s = spec.scale;
+  return (
+    <group ref={groupRef} position={[CLUSTER_OFFSET_X, 0, 0]}>
+      <NormalizedLinuxModel />
+    </group>
+  );
+}
+
+function PhysicsLinuxHero({
+  reducedMotion,
+  bodyRef,
+  spinStateRef,
+}: {
+  reducedMotion: boolean;
+  bodyRef: React.RefObject<RapierRigidBody | null>;
+  spinStateRef: React.MutableRefObject<InteractiveSpinState>;
+}) {
+  const visualRef = useRef<THREE.Group>(null);
+  const impulse = useMemo(() => new THREE.Vector3(), []);
+  const home = useMemo(() => new THREE.Vector3(CLUSTER_OFFSET_X, 0, 0), []);
+
+  useFrame((state, delta) => {
+    const api = bodyRef.current;
+    const dt = Math.min(delta, 0.05);
+
+    if (api && !reducedMotion) {
+      const t = api.translation();
+      impulse
+        .set(home.x - t.x, home.y - t.y, home.z - t.z)
+        .multiplyScalar(dt * 36);
+      api.applyImpulse(impulse, true);
+
+      // Gentle uprighting torque toward user drag target + pointer look
+      const rot = api.rotation();
+      const currentQuat = new THREE.Quaternion(rot.x, rot.y, rot.z, rot.w);
+      const targetEuler = new THREE.Euler(
+        THREE.MathUtils.clamp(
+          spinStateRef.current.pitch - state.pointer.y * 0.18,
+          -0.65,
+          0.65
+        ),
+        spinStateRef.current.yaw +
+          state.pointer.x * 0.32 +
+          Math.sin(state.clock.getElapsedTime() * 0.45) * 0.14 -
+          0.12,
+        0
+      );
+      const targetQuat = new THREE.Quaternion().setFromEuler(targetEuler);
+      const deltaQuat = targetQuat.multiply(currentQuat.invert());
+      if (deltaQuat.w < 0) {
+        deltaQuat.set(-deltaQuat.x, -deltaQuat.y, -deltaQuat.z, -deltaQuat.w);
+      }
+      api.applyTorqueImpulse(
+        {
+          x: deltaQuat.x * dt * 26,
+          y: deltaQuat.y * dt * 26,
+          z: deltaQuat.z * dt * 26,
+        },
+        true
+      );
+    }
+
+    if (visualRef.current && !reducedMotion) {
+      visualRef.current.position.y =
+        Math.sin(state.clock.getElapsedTime() * 1.1) * 0.06;
+    }
+  });
 
   return (
     <RigidBody
-      ref={(node) => {
-        bodyRef.current = node;
-        registerBody(spec.id, node);
-      }}
-      position={initialPosition}
-      rotation={spec.rotation}
-      linearDamping={3.6}
-      angularDamping={1.8}
-      restitution={0.25}
+      ref={bodyRef}
+      position={[CLUSTER_OFFSET_X, 0, 0]}
+      linearDamping={4.2}
+      angularDamping={3.4}
+      restitution={0.35}
       friction={0.4}
       colliders={false}
     >
-      {/* Compound cross colliders keep physics accurate and fast */}
-      <CuboidCollider args={[0.98 * s, 0.32 * s, 0.32 * s]} />
-      <CuboidCollider args={[0.32 * s, 0.98 * s, 0.32 * s]} />
-      <CuboidCollider args={[0.32 * s, 0.32 * s, 0.98 * s]} />
-
-      <CrossMeshGroup
-        scale={s}
-        barGeometry={barGeometry}
-        capGeometry={capGeometry}
-        material={material}
-      />
+      <CapsuleCollider args={[0.95, 1.05]} />
+      <group ref={visualRef}>
+        <NormalizedLinuxModel />
+      </group>
     </RigidBody>
   );
 }
 
 /**
  * Invisible kinematic sphere that tracks the user's pointer in 3D space
- * and pushes colliding sculptures smoothly out of the way.
+ * and nudges the character smoothly when moving the cursor across the stage.
  */
 function PointerRepulsor({ reducedMotion }: { reducedMotion: boolean }) {
   const ref = useRef<RapierRigidBody>(null);
@@ -389,14 +375,14 @@ function PointerRepulsor({ reducedMotion }: { reducedMotion: boolean }) {
     target.set(
       (pointer.x * viewport.width) / 2,
       (pointer.y * viewport.height) / 2,
-      0.35
+      0.55
     );
     ref.current.setNextKinematicTranslation(target);
   });
 
   return (
     <RigidBody ref={ref} type="kinematicPosition" colliders={false}>
-      <BallCollider args={[1.25]} />
+      <BallCollider args={[1.05]} />
     </RigidBody>
   );
 }
@@ -404,7 +390,19 @@ function PointerRepulsor({ reducedMotion }: { reducedMotion: boolean }) {
 export function HeroPhysicsScene() {
   const { reducedMotion } = useScenePreferences();
   const [physicsReady, setPhysicsReady] = useState(false);
-  const bodiesMap = useRef<Map<number, RapierRigidBody>>(new Map());
+  const bodyRef = useRef<RapierRigidBody | null>(null);
+  const spinStateRef = useRef<InteractiveSpinState>({
+    dragging: false,
+    lastX: 0,
+    lastY: 0,
+    yaw: -0.15,
+    pitch: 0.04,
+    moved: false,
+  });
+
+  useEffect(() => {
+    useGLTF.preload(MODEL_PATH);
+  }, []);
 
   useEffect(() => {
     if (reducedMotion) return;
@@ -434,125 +432,87 @@ export function HeroPhysicsScene() {
     };
   }, [reducedMotion]);
 
-  const registerBody = useCallback((id: number, body: RapierRigidBody | null) => {
-    if (body) bodiesMap.current.set(id, body);
-    else bodiesMap.current.delete(id);
-  }, []);
+  const handlePointerDown = useCallback(
+    (e: { clientX: number; clientY: number }) => {
+      spinStateRef.current.dragging = true;
+      spinStateRef.current.lastX = e.clientX;
+      spinStateRef.current.lastY = e.clientY;
+      spinStateRef.current.moved = false;
+    },
+    []
+  );
 
-  // Shared geometries & materials (allocated once, disposed cleanly)
-  const { barGeometry, capGeometry, materials } = useMemo(() => {
-    const barGeo = new THREE.CylinderGeometry(0.32, 0.32, 1.9, 28);
-    const capGeo = new THREE.SphereGeometry(0.32, 24, 24);
+  const handlePointerMove = useCallback(
+    (e: { clientX: number; clientY: number }) => {
+      const state = spinStateRef.current;
+      if (!state.dragging || reducedMotion) return;
+      const dx = e.clientX - state.lastX;
+      const dy = e.clientY - state.lastY;
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
+        state.moved = true;
+      }
+      state.lastX = e.clientX;
+      state.lastY = e.clientY;
+      state.yaw += dx * 0.012;
+      state.pitch = THREE.MathUtils.clamp(state.pitch + dy * 0.008, -0.65, 0.65);
+    },
+    [reducedMotion]
+  );
 
-    const mats: Record<MaterialVariant, THREE.MeshPhysicalMaterial> = {
-      cobalt: new THREE.MeshPhysicalMaterial({
-        color: "#1a2ffb",
-        roughness: 0.2,
-        metalness: 0.12,
-        clearcoat: 0.85,
-        clearcoatRoughness: 0.15,
-      }),
-      ceramic: new THREE.MeshPhysicalMaterial({
-        color: "#f4f7fb",
-        roughness: 0.28,
-        metalness: 0.04,
-        clearcoat: 0.55,
-        clearcoatRoughness: 0.22,
-      }),
-      obsidian: new THREE.MeshPhysicalMaterial({
-        color: "#10131a",
-        roughness: 0.16,
-        metalness: 0.38,
-        clearcoat: 0.9,
-        clearcoatRoughness: 0.12,
-      }),
-      steel: new THREE.MeshPhysicalMaterial({
-        color: "#8d9cb5",
-        roughness: 0.26,
-        metalness: 0.65,
-        clearcoat: 0.4,
-      }),
-    };
+  const handlePointerUp = useCallback(() => {
+    const state = spinStateRef.current;
+    const wasClick = state.dragging && !state.moved;
+    state.dragging = false;
 
-    return { barGeometry: barGeo, capGeometry: capGeo, materials: mats };
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      barGeometry.dispose();
-      capGeometry.dispose();
-      Object.values(materials).forEach((mat) => mat.dispose());
-    };
-  }, [barGeometry, capGeometry, materials]);
-
-  // Click anywhere in the hero stage to apply a radial scatter impulse
-  const triggerScatter = useCallback(() => {
-    if (reducedMotion || !physicsReady) return;
-    bodiesMap.current.forEach((body) => {
-      const p = body.translation();
-      const dir = new THREE.Vector3(p.x - CLUSTER_OFFSET_X, p.y, p.z).normalize();
-      body.applyImpulse(dir.multiplyScalar(14), true);
-      body.applyTorqueImpulse(
-        {
-          x: (Math.random() - 0.5) * 6,
-          y: (Math.random() - 0.5) * 6,
-          z: (Math.random() - 0.5) * 6,
-        },
-        true
-      );
-    });
-  }, [reducedMotion, physicsReady]);
+    if (wasClick && !reducedMotion) {
+      state.yaw += Math.PI * 0.45;
+      const api = bodyRef.current;
+      if (api) {
+        api.applyImpulse({ x: 0, y: 4.5, z: -1.5 }, true);
+        api.applyTorqueImpulse({ x: 0.4, y: 5.5, z: 0 }, true);
+      }
+    }
+  }, [reducedMotion]);
 
   return (
     <>
-      <PerspectiveCamera makeDefault position={[0, 0, 11]} fov={36} />
-      <SharedStudioLights accentIntensity={0.85} />
+      <PerspectiveCamera makeDefault position={[0, 0, 9.6]} fov={36} />
+      <SharedStudioLights accentIntensity={0.95} />
+      <directionalLight position={[-4, 5, 6]} intensity={0.9} color="#ffffff" />
       <FluidBackdropPlane reducedMotion={reducedMotion} />
 
-      {/* Invisible click plane to trigger scatter */}
+      {/* Invisible interactive plane for drag-rotate and click-impulse */}
       <mesh
-        position={[0, 0, -3]}
-        onClick={triggerScatter}
+        position={[0, 0, 1.5]}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerLeave={() => {
+          spinStateRef.current.dragging = false;
+        }}
         visible={false}
       >
-        <planeGeometry args={[30, 20]} />
+        <planeGeometry args={[28, 18]} />
         <meshBasicMaterial />
       </mesh>
 
-      {physicsReady && !reducedMotion ? (
-        <Suspense
-          fallback={
-            <StaticCrossCluster
-              barGeometry={barGeometry}
-              capGeometry={capGeometry}
-              materials={materials}
-              reducedMotion={reducedMotion}
-            />
-          }
-        >
+      <Suspense fallback={<StaticPlaceholderSculpture />}>
+        {physicsReady && !reducedMotion ? (
           <Physics gravity={[0, 0, 0]} timeStep="vary">
             <PointerRepulsor reducedMotion={reducedMotion} />
-            {CROSS_SPECS.map((spec) => (
-              <CrossBody
-                key={spec.id}
-                spec={spec}
-                barGeometry={barGeometry}
-                capGeometry={capGeometry}
-                material={materials[spec.variant]}
-                reducedMotion={reducedMotion}
-                registerBody={registerBody}
-              />
-            ))}
+            <PhysicsLinuxHero
+              reducedMotion={reducedMotion}
+              bodyRef={bodyRef}
+              spinStateRef={spinStateRef}
+            />
           </Physics>
-        </Suspense>
-      ) : (
-        <StaticCrossCluster
-          barGeometry={barGeometry}
-          capGeometry={capGeometry}
-          materials={materials}
-          reducedMotion={reducedMotion}
-        />
-      )}
+        ) : (
+          <StaticLinuxHero
+            reducedMotion={reducedMotion}
+            spinStateRef={spinStateRef}
+          />
+        )}
+      </Suspense>
     </>
   );
 }
@@ -562,20 +522,33 @@ interface HeroPhysicsProps {
 }
 
 /**
- * Drop inside your HeroFrame container.
- * Renders via the shared SceneCanvas <View> with an automatic SVG fallback.
+ * Drop inside HeroFrame container.
+ * Renders /public/linux-char.glb via the shared SceneCanvas <View> with SVG fallback.
  */
-export function HeroPhysics({ className = "h-full w-full" }: HeroPhysicsProps): React.JSX.Element {
+export function HeroPhysics({
+  className = "h-full w-full",
+}: HeroPhysicsProps): React.JSX.Element {
   return (
     <SceneView
       interactive
       className={className}
       fallback={
         <div className="grid h-full w-full place-items-center">
-          <svg viewBox="0 0 600 420" className="h-full w-full max-w-[460px]" fill="none" aria-hidden="true">
-            <rect x="240" y="90" width="120" height="240" rx="20" fill="#10131a" />
-            <rect x="180" y="150" width="240" height="120" rx="20" fill="#1a2ffb" />
-            <rect x="260" y="170" width="80" height="80" rx="14" fill="#f4f7fb" />
+          <svg
+            viewBox="0 0 320 320"
+            className="h-full w-full max-w-[300px]"
+            fill="none"
+            aria-hidden="true"
+          >
+            <ellipse cx="160" cy="180" rx="76" ry="96" fill="#10131a" />
+            <ellipse cx="160" cy="195" rx="48" ry="66" fill="#f4f7fb" />
+            <circle cx="142" cy="108" r="14" fill="#f4f7fb" />
+            <circle cx="178" cy="108" r="14" fill="#f4f7fb" />
+            <circle cx="144" cy="110" r="6" fill="#0e1015" />
+            <circle cx="176" cy="110" r="6" fill="#0e1015" />
+            <path d="M142 128L160 144L178 128Z" fill="#f59e0b" />
+            <ellipse cx="122" cy="264" rx="28" ry="14" fill="#f59e0b" />
+            <ellipse cx="198" cy="264" rx="28" ry="14" fill="#f59e0b" />
           </svg>
         </div>
       }

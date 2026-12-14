@@ -85,14 +85,14 @@ test("ReelModal supports Escape, Tab trap, scroll lock, Play/Pause, Mute, Scrub,
   );
 });
 
-test("all 8 MP4 screencasts in public/ are wired into project MDX metadata for the reel", () => {
+test("all 9 MP4 screencasts in public/ are wired into project MDX metadata for the reel", () => {
   const publicMp4s = fs
     .readdirSync(path.join(root, "public"))
     .filter((file) => file.endsWith(".mp4"))
     .map((file) => `/${file}`)
     .sort();
 
-  assert.equal(publicMp4s.length, 8, "expected 8 MP4 files in public/");
+  assert.equal(publicMp4s.length, 9, "expected 9 MP4 files in public/");
 
   const projectsDir = path.join(root, "src/content/projects");
   const mdxFiles = fs.readdirSync(projectsDir).filter((f) => f.endsWith(".mdx"));

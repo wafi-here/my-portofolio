@@ -54,10 +54,10 @@ export function HeroFrame({
             </div>
 
             <div
-              aria-label="Interactive 3D geometric sculpture"
+              aria-label="Interactive 3D Linux Tux character"
               data-cursor="drag"
               data-cursor-label="DRAG"
-              className="absolute inset-0 z-20 md:left-[18%]"
+              className="absolute inset-0 z-20 md:left-[36%]"
             >
               <HeroPhysics />
             </div>

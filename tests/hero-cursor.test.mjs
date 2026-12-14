@@ -25,9 +25,10 @@ test("MagneticCursor guards against touch devices and reduced motion, and HeroFr
   assert.match(globalsCss, /\.has-custom-cursor\s+\[data-cursor\]/);
 });
 
-test("HeroPhysics defers Rapier Physics mount and includes fluid distortion plane", () => {
+test("HeroPhysics defers Rapier Physics mount, loads linux-char.glb, and includes fluid distortion plane", () => {
   const hero = fs.readFileSync(path.join(root, "src/components/canvas/HeroPhysics.tsx"), "utf8");
   assert.equal(/resolution=\{256\}/.test(hero), false);
+  assert.match(hero, /\/linux-char\.glb/);
   assert.match(hero, /ShaderMaterial|shaderMaterial/);
   assert.match(hero, /physicsReady|setTimeout|requestIdleCallback/);
 });
