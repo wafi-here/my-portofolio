@@ -82,6 +82,7 @@ test("SpatialTunnel implements isolated 3-stage finale with additive glow, dispo
   const tunnel = fs.readFileSync(spatialTunnelPath, "utf8");
 
   assert.match(tunnel, /AdditiveBlending/);
+  assert.match(tunnel, /\/linux-char\.glb/);
   assert.match(tunnel, /depthWrite:\s*false|depthWrite=\{false\}/);
   assert.match(tunnel, /\.dispose\s*\(/);
   assert.match(tunnel, /ScrollTrigger/);

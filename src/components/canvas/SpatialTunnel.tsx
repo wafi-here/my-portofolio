@@ -1,9 +1,16 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
-import { PerspectiveCamera } from "@react-three/drei";
+import { PerspectiveCamera, useGLTF } from "@react-three/drei";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import {
@@ -49,6 +56,104 @@ interface ShardSpec {
 
 interface SpatialTunnelSceneProps {
   progressRef: React.RefObject<number>;
+}
+
+const TUNNEL_MODEL_PATH = "/linux-char.glb";
+const TUNNEL_MODEL_SIZE = 1.75;
+
+function TunnelLinuxTraveler({
+  curve,
+  progressRef,
+  reducedMotion,
+}: {
+  curve: THREE.CatmullRomCurve3;
+  progressRef: React.RefObject<number>;
+  reducedMotion: boolean;
+}) {
+  const { scene } = useGLTF(TUNNEL_MODEL_PATH);
+  const travelerRef = useRef<THREE.Group>(null);
+  const travelScratch = useRef<{
+    pos: THREE.Vector3;
+    camPos: THREE.Vector3;
+    nextPoint: THREE.Vector3;
+  } | null>(null);
+
+  const normalizedModel = useMemo(() => {
+    const root = new THREE.Group();
+    const clone = scene.clone(true);
+    clone.updateMatrixWorld(true);
+
+    const box = new THREE.Box3().setFromObject(clone);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+
+    const maxDim = Math.max(size.x, size.y, size.z) || 1;
+    const scale = TUNNEL_MODEL_SIZE / maxDim;
+
+    clone.scale.multiplyScalar(scale);
+    clone.position.set(
+      -center.x * scale,
+      -center.y * scale,
+      -center.z * scale
+    );
+
+    root.add(clone);
+    return root;
+  }, [scene]);
+
+  useEffect(() => {
+    const group = travelerRef.current;
+    if (!group) return;
+    const initialT = reducedMotion ? 0.94 : 0.125;
+    const pos = curve.getPointAt(initialT);
+    const lookBack = curve.getPointAt(reducedMotion ? 0.84 : 0.03);
+    group.position.copy(pos);
+    group.lookAt(lookBack);
+  }, [curve, reducedMotion]);
+
+  useFrame(({ clock }, delta) => {
+    const group = travelerRef.current;
+    if (!group) return;
+
+    const s = (travelScratch.current ??= {
+      pos: new THREE.Vector3(),
+      camPos: new THREE.Vector3(),
+      nextPoint: new THREE.Vector3(),
+    });
+
+    const rawProgress = reducedMotion ? 0.92 : progressRef.current;
+    const p = THREE.MathUtils.clamp(rawProgress, 0, 1);
+    const splineT = THREE.MathUtils.clamp(0.03 + p * 0.84, 0.02, 0.87);
+    const leadOffset = THREE.MathUtils.lerp(0.095, 0.072, THREE.MathUtils.smoothstep(p, 0.62, 0.95));
+    const charT = THREE.MathUtils.clamp(splineT + leadOffset, 0.05, 0.965);
+
+    curve.getPointAt(charT, s.pos);
+    curve.getPointAt(splineT, s.camPos);
+
+    const elapsed = clock.getElapsedTime();
+    if (!reducedMotion) {
+      s.pos.x += Math.sin(elapsed * 0.8) * 0.14;
+      s.pos.y += Math.cos(elapsed * 1.05) * 0.12;
+    }
+
+    const damp = reducedMotion ? 1 : Math.min(1, delta * 6);
+    group.position.lerp(s.pos, damp);
+    group.lookAt(s.camPos);
+
+    if (!reducedMotion) {
+      group.rotateY(Math.sin(elapsed * 0.55) * 0.35 + p * Math.PI * 1.4);
+      group.rotateZ(Math.cos(elapsed * 0.45) * 0.14);
+      group.rotateX(Math.sin(elapsed * 0.4) * 0.1);
+    }
+  });
+
+  return (
+    <group ref={travelerRef}>
+      <primitive object={normalizedModel} />
+    </group>
+  );
 }
 
 /**
@@ -439,7 +544,16 @@ export function SpatialTunnelScene({
       <fog ref={fogRef} attach="fog" args={["#0c0e14", 6, 38]} />
 
       <PerspectiveCamera makeDefault fov={52} near={0.1} far={90} />
-      <SharedStudioLights accentIntensity={1.15} />
+      <SharedStudioLights accentIntensity={1.25} />
+      <directionalLight position={[0, 4, 8]} intensity={1.15} color="#ffffff" />
+
+      <Suspense fallback={null}>
+        <TunnelLinuxTraveler
+          curve={curve}
+          progressRef={progressRef}
+          reducedMotion={reducedMotion}
+        />
+      </Suspense>
 
       <instancedMesh
         ref={framesRef}
