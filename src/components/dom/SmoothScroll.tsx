@@ -18,19 +18,55 @@ export function SmoothScroll({ children }: { children: ReactNode }) {
       duration: 1.15,
       easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
       smoothWheel: true,
+      autoRaf: true,
     });
 
     lenis.on("scroll", ScrollTrigger.update);
 
-    const tick = (time: number) => {
-      lenis.raf(time * 1000);
+    let rafId: number | null = null;
+    let lastBodyHeight = document.body.scrollHeight;
+
+    const syncDimensions = () => {
+      lenis.resize();
+      ScrollTrigger.refresh();
     };
 
-    gsap.ticker.add(tick);
-    gsap.ticker.lagSmoothing(0);
+    const scheduleSync = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        syncDimensions();
+      });
+    };
+
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            const nextHeight = document.body.scrollHeight;
+            if (nextHeight === lastBodyHeight) return;
+            lastBodyHeight = nextHeight;
+            scheduleSync();
+          })
+        : null;
+
+    resizeObserver?.observe(document.body);
+    scheduleSync();
+
+    let cancelled = false;
+    document.fonts?.ready
+      ?.then(() => {
+        if (!cancelled) {
+          scheduleSync();
+        }
+      })
+      .catch(() => {});
 
     return () => {
-      gsap.ticker.remove(tick);
+      cancelled = true;
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+      resizeObserver?.disconnect();
       lenis.destroy();
     };
   }, []);
