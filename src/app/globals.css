@@ -56,6 +56,14 @@
   --surface-dark: #0c0e14;
   --accent-cobalt: #1a2ffb;
 
+  /* Lusion pill button tokens */
+  --pill-bg: #0e1015;
+  --pill-fg: #f4f7fb;
+  --pill-hover-bg: #1a2ffb;
+  --pill-hover-fg: #ffffff;
+  --pill-border: rgba(14, 16, 21, 0.16);
+  --pill-radius: 9999px;
+
   --background: #e4eaf3;
   --foreground: #0e1015;
   --card: #f4f7fb;
@@ -156,6 +164,76 @@ details > summary {
 }
 details > summary::-webkit-details-marker {
   display: none;
+}
+
+/* Smooth page view transitions */
+@view-transition {
+  navigation: auto;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.45s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Custom magnetic cursor utilities */
+@media (hover: hover) and (pointer: fine) {
+  .has-custom-cursor,
+  .has-custom-cursor a,
+  .has-custom-cursor button {
+    cursor: none;
+  }
+}
+
+.magnetic-cursor-dot {
+  pointer-events: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 95;
+  will-change: transform;
+  transition:
+    width 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.25s ease,
+    border-color 0.25s ease,
+    opacity 0.2s ease;
+}
+
+/* Lusion pill button styles */
+.lusion-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  border-radius: var(--pill-radius);
+  background-color: var(--pill-bg);
+  color: var(--pill-fg);
+  border: 1px solid var(--pill-border);
+  padding: 0.75rem 1.375rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transition:
+    background-color 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lusion-pill:hover,
+.lusion-pill:focus-visible {
+  background-color: var(--pill-hover-bg);
+  color: var(--pill-hover-fg);
+  border-color: var(--pill-hover-bg);
+}
+
+.lusion-pill--light {
+  --pill-bg: #f4f7fb;
+  --pill-fg: #0e1015;
+  --pill-border: rgba(14, 16, 21, 0.18);
 }
 
 @media (prefers-reduced-motion: reduce) {

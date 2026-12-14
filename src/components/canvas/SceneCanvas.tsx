@@ -6,6 +6,7 @@ import React, {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import * as THREE from "three";
@@ -15,12 +16,30 @@ import { Preload, View } from "@react-three/drei";
 interface SceneContextValue {
   reducedMotion: boolean;
   webglSupported: boolean;
+  ready: boolean;
 }
 
 const SceneContext = createContext<SceneContextValue>({
   reducedMotion: false,
   webglSupported: true,
+  ready: false,
 });
+
+const emptySubscribe = () => () => {};
+
+function subscribeReducedMotion(callback: () => void) {
+  const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+  mq.addEventListener("change", callback);
+  return () => mq.removeEventListener("change", callback);
+}
+
+function getReducedMotionSnapshot() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function getReducedMotionServerSnapshot() {
+  return false;
+}
 
 export function useScenePreferences() {
   return useContext(SceneContext);
@@ -42,36 +61,43 @@ interface SceneCanvasProps {
  */
 export function SceneCanvas({ children, className = "" }: SceneCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [reducedMotion, setReducedMotion] = useState(false);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+  const reducedMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    getReducedMotionSnapshot,
+    getReducedMotionServerSnapshot
+  );
   const [webglSupported, setWebglSupported] = useState(true);
-  const [mounted, setMounted] = useState(false);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
-
-    // Check prefers-reduced-motion
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setReducedMotion(mq.matches);
-    const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
-    mq.addEventListener("change", onChange);
-
     // Feature-detect WebGL2 / WebGL1
+    let supported = true;
     try {
       const testCanvas = document.createElement("canvas");
       const gl =
         testCanvas.getContext("webgl2") ||
         testCanvas.getContext("webgl") ||
         testCanvas.getContext("experimental-webgl");
-      if (!gl) setWebglSupported(false);
+      if (!gl) supported = false;
     } catch {
-      setWebglSupported(false);
+      supported = false;
     }
 
-    return () => mq.removeEventListener("change", onChange);
+    const rafId = window.requestAnimationFrame(() => {
+      if (!supported) setWebglSupported(false);
+      setReady(true);
+    });
+
+    return () => window.cancelAnimationFrame(rafId);
   }, []);
 
   return (
-    <SceneContext.Provider value={{ reducedMotion, webglSupported }}>
+    <SceneContext.Provider value={{ reducedMotion, webglSupported, ready }}>
       <div
         ref={containerRef}
         className={`relative min-h-screen w-full overflow-x-clip ${className}`}
@@ -87,7 +113,7 @@ export function SceneCanvas({ children, className = "" }: SceneCanvasProps) {
           >
             <Canvas
               shadows
-              dpr={[1, 2]}
+              dpr={[1, 1.5]}
               frameloop={reducedMotion ? "demand" : "always"}
               eventSource={containerRef as React.RefObject<HTMLElement>}
               eventPrefix="client"
@@ -145,5 +171,27 @@ export function SceneView({
     >
       {children}
     </View>
+  );
+}
+
+/**
+ * Lightweight studio lighting rig replacing multi-pass PMREM Environment baking.
+ * Provides cool ambient fill, a neutral key directional light, and a cobalt rim light.
+ */
+export function SharedStudioLights({
+  accentIntensity = 0.85,
+}: {
+  accentIntensity?: number;
+}) {
+  return (
+    <>
+      <ambientLight intensity={0.75} color="#dce6fa" />
+      <directionalLight position={[5, 7, 6]} intensity={1.4} color="#ffffff" />
+      <directionalLight
+        position={[-6, -2, -5]}
+        intensity={accentIntensity}
+        color="#1a2ffb"
+      />
+    </>
   );
 }
