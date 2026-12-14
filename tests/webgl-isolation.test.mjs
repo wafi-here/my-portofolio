@@ -11,10 +11,12 @@ const spatialTunnelPath = path.join(canvasDir, "SpatialTunnel.tsx");
 const scopeAccordionPath = path.join(root, "src/components/dom/ScopeAccordion.tsx");
 const homePagePath = path.join(root, "src/app/page.tsx");
 
+const playReelSectionPath = path.join(root, "src/components/dom/PlayReelSection.tsx");
+
 test("SceneCanvas does not embed EffectComposer or multi-pass transmission FBOs", () => {
   const content = fs.readFileSync(sceneCanvasPath, "utf8");
   assert.equal(/EffectComposer/.test(content), false, "SceneCanvas must not use EffectComposer");
-  assert.equal(/transmission\s*[:=]/.test(content), false, "SceneCanvas must not use transmission FBO");
+  assert.equal(/\btransmission\b/.test(content), false, "SceneCanvas must not use transmission FBO");
   assert.equal(/resolution=\{256\}/.test(content), false, "SceneCanvas must not bake 256px PMREM Environment");
 });
 
@@ -64,7 +66,7 @@ test("ScrollShowcase is deleted and all src/components/canvas/*.{ts,tsx} files a
       `${file} must not import @react-three/postprocessing`
     );
     assert.equal(
-      /transmission\s*[:=]/.test(content),
+      /\btransmission\b/.test(content),
       false,
       `${file} must not use transmission FBO`
     );
@@ -190,6 +192,39 @@ test("SpatialTunnel viewport wrappers layer above SceneCanvas z-20 Canvas withou
   const layout = fs.readFileSync(path.join(root, "src/app/layout.tsx"), "utf8");
   assert.match(layout, /<SceneCanvas>\{children\}<\/SceneCanvas>/);
   assert.match(page, /<SpatialTunnel\s*\/>/);
+});
+
+test("PlayReelSection foreground copy layers at z-30 strictly above SceneCanvas z-20 Canvas without trapping KineticRibbon", () => {
+  const sceneCanvas = fs.readFileSync(sceneCanvasPath, "utf8");
+  const playReel = fs.readFileSync(playReelSectionPath, "utf8");
+
+  const canvasLayerMatch = sceneCanvas.match(/fixed inset-0 z-(\d+)/);
+  assert.ok(canvasLayerMatch, "SceneCanvas must declare fixed inset-0 z-* layer");
+  const canvasZ = Number(canvasLayerMatch[1]);
+
+  const sectionMatch = playReel.match(/<section[\s\S]*?className="([^"]+)"/);
+  assert.ok(sectionMatch, "PlayReelSection must render <section className=...>");
+  assertNoTrappingStackingContext(sectionMatch[1], "PlayReelSection <section>");
+
+  const cardMatch = playReel.match(/className="([^"]*bg-\[#f4f7fb\][^"]*)"/);
+  assert.ok(cardMatch, "PlayReelSection must render light #f4f7fb card wrapper");
+  assertNoTrappingStackingContext(cardMatch[1], "PlayReelSection #f4f7fb card");
+
+  const foregroundMatch = playReel.match(
+    /className="([^"]*grid grid-cols-1 gap-8[^"]*)"/
+  );
+  assert.ok(foregroundMatch, "PlayReelSection must render foreground grid wrapper");
+
+  const zMatch = foregroundMatch[1].match(/\bz-(?:\[(\d+)\]|(\d+))\b/);
+  assert.ok(
+    zMatch,
+    `PlayReelSection foreground wrapper must declare explicit z-* above z-${canvasZ}; got "${foregroundMatch[1]}"`
+  );
+  const fgZ = Number(zMatch[1] ?? zMatch[2]);
+  assert.ok(
+    fgZ >= 30 && fgZ > canvasZ,
+    `PlayReelSection foreground z-${fgZ} must be >= 30 and above SceneCanvas Canvas z-${canvasZ}`
+  );
 });
 
 test("ScopeAccordion renders light-surface hairline accordion with aria-expanded and cobalt rotation indicator", () => {

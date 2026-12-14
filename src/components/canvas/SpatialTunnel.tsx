@@ -547,7 +547,35 @@ export function SpatialTunnel({
       });
     }, el);
 
+    let rafId: number | null = null;
+    let lastHeight = document.body.offsetHeight;
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver((entries) => {
+            const observed =
+              entries[0]?.borderBoxSize?.[0]?.blockSize ??
+              entries[0]?.contentRect.height ??
+              document.body.offsetHeight;
+            const nextHeight = Math.round(observed);
+            if (nextHeight === lastHeight) return;
+            lastHeight = nextHeight;
+            if (rafId !== null) {
+              window.cancelAnimationFrame(rafId);
+            }
+            rafId = window.requestAnimationFrame(() => {
+              rafId = null;
+              ScrollTrigger.refresh();
+            });
+          })
+        : null;
+
+    resizeObserver?.observe(document.body);
+
     return () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+      resizeObserver?.disconnect();
       trigger?.kill();
       ctx.revert();
     };
@@ -783,7 +811,8 @@ export function SpatialTunnel({
                       key={btn.label}
                       type="button"
                       onClick={() => scrollToStage(btn.ratio)}
-                      className={`rounded-full border px-3 py-1 transition-colors ${
+                      aria-pressed={active}
+                      className={`inline-flex min-h-[44px] items-center rounded-full border px-3 py-2 transition-colors ${
                         active
                           ? "border-[#8fa4ff] bg-[#1a2ffb] text-white"
                           : "border-white/15 bg-white/5 text-[#a1abc0] hover:border-white/35 hover:text-white"

@@ -28,13 +28,14 @@ export function Preloader() {
   const barRef = useRef<HTMLDivElement>(null);
   const markRef = useRef<HTMLDivElement>(null);
 
+  const countRef = useRef<HTMLSpanElement>(null);
+
   const reducedMotion = useSyncExternalStore(
     subscribeReducedMotion,
     getReducedMotionSnapshot,
     getReducedMotionServerSnapshot
   );
 
-  const [displayCount, setDisplayCount] = useState(0);
   const [done, setDone] = useState(false);
 
   useEffect(() => {
@@ -44,7 +45,8 @@ export function Preloader() {
     const barTrack = barTrackRef.current;
     const bar = barRef.current;
     const mark = markRef.current;
-    if (!overlay || !barTrack || !bar || !mark) return;
+    const countEl = countRef.current;
+    if (!overlay || !barTrack || !bar || !mark || !countEl) return;
 
     const ctx = gsap.context(() => {
       const counter = { value: 0 };
@@ -55,7 +57,7 @@ export function Preloader() {
         duration: 0.95,
         ease: "power2.out",
         onUpdate: () => {
-          setDisplayCount(Math.round(counter.value));
+          countEl.textContent = String(Math.round(counter.value)).padStart(2, "0");
           bar.style.transform = `scaleX(${counter.value / 100})`;
         },
       });
@@ -139,10 +141,11 @@ export function Preloader() {
       {/* Bottom-left Lusion-style giant numeric counter */}
       <div className="flex items-end justify-between">
         <span
+          ref={countRef}
           className="font-mono font-medium leading-none tracking-tighter tabular-nums"
           style={{ fontSize: "clamp(3.5rem, 10vw, 7rem)" }}
         >
-          {String(displayCount).padStart(2, "0")}
+          00
         </span>
         <span className="font-mono text-xs uppercase tracking-widest text-[#a1abc0]">
           Systems / Web3 / Full-Stack

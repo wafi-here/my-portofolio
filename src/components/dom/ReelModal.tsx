@@ -115,6 +115,11 @@ function ReelModalDialog({
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   const activeItem = items[activeIndex] ?? items[0];
 
@@ -126,7 +131,7 @@ function ReelModalDialog({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
 
@@ -166,7 +171,7 @@ function ReelModalDialog({
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [onClose]);
+  }, []);
 
   const togglePlay = useCallback(() => {
     const video = videoRef.current;
@@ -369,11 +374,12 @@ export function ReelModal({
   items,
   initialIndex = 0,
 }: ReelModalProps): React.JSX.Element | null {
+  const isOpen = open && items.length > 0;
   const wasOpenRef = useRef(false);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    if (!open) {
+    if (!isOpen) {
       if (wasOpenRef.current) {
         wasOpenRef.current = false;
         previousFocusRef.current?.focus();
@@ -393,9 +399,9 @@ export function ReelModal({
     return () => {
       document.body.style.overflow = prevOverflow;
     };
-  }, [open]);
+  }, [isOpen]);
 
-  if (!open || items.length === 0) return null;
+  if (!isOpen) return null;
 
   return (
     <ReelModalDialog

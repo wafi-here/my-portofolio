@@ -209,7 +209,8 @@ export default async function HomePage() {
                           </div>
                         </div>
                         <p className="line-clamp-2 text-sm text-[#39404d]">
-                          {repo.description ?? "Open-source repository on GitHub"}
+                          {repo.description?.trim() ||
+                            "Open-source repository on GitHub"}
                         </p>
                       </div>
 

@@ -16,8 +16,8 @@ export interface ProjectVideoCardProps {
 
 function TerminalSchematic({ active }: { active: boolean }) {
   return (
-    <div className="flex h-full w-full flex-col justify-between bg-[#0c0e14] p-5 font-mono text-[11px] leading-relaxed text-[#a1abc0] md:p-6">
-      <div className="flex items-center justify-between border-b border-white/10 pb-3 pt-4">
+    <div className="flex h-full w-full flex-col justify-between bg-[#0c0e14] px-5 pt-11 pb-4 font-mono text-[11px] leading-relaxed text-[#a1abc0] md:px-6 md:pt-11 md:pb-6">
+      <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
         <div className="flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-full bg-white/25" />
           <span className="h-2 w-2 rounded-full bg-white/25" />
@@ -61,7 +61,7 @@ function TerminalSchematic({ active }: { active: boolean }) {
 
 function EdgeAiSchematic({ active }: { active: boolean }) {
   return (
-    <div className="relative flex h-full w-full flex-col justify-between overflow-hidden bg-[#0c0e14] p-5 font-mono text-[10px] text-[#a1abc0] md:p-6">
+    <div className="relative flex h-full w-full flex-col justify-between overflow-hidden bg-[#0c0e14] px-5 pt-11 pb-4 font-mono text-[10px] text-[#a1abc0] md:px-6 md:pt-11 md:pb-6">
       {/* Subtle optical calibration grid */}
       <div
         aria-hidden="true"
@@ -73,7 +73,7 @@ function EdgeAiSchematic({ active }: { active: boolean }) {
         }}
       />
 
-      <div className="relative z-10 flex items-center justify-between pt-5 tracking-widest uppercase">
+      <div className="relative z-10 flex items-center justify-between tracking-widest uppercase">
         <span className="text-[#8fa4ff]">CAMERAX · YUV_420</span>
         <span>OFFLINE TFLITE</span>
       </div>
@@ -107,8 +107,8 @@ function EdgeAiSchematic({ active }: { active: boolean }) {
 
 function ArchitectureSchematic({ active }: { active: boolean }) {
   return (
-    <div className="relative flex h-full w-full flex-col justify-between overflow-hidden bg-[#0c0e14] p-5 font-mono text-[10px] text-[#a1abc0] md:p-6">
-      <div className="flex items-center justify-between pt-5 tracking-widest uppercase">
+    <div className="relative flex h-full w-full flex-col justify-between overflow-hidden bg-[#0c0e14] px-5 pt-11 pb-4 font-mono text-[10px] text-[#a1abc0] md:px-6 md:pt-11 md:pb-6">
+      <div className="flex items-center justify-between tracking-widest uppercase">
         <span className="text-[#8fa4ff]">TOPOLOGY · RSC + WEBGL</span>
         <span>6H CACHE</span>
       </div>
@@ -335,7 +335,7 @@ export function ProjectVideoCard({
           <video
             ref={videoRef}
             src={shouldLoad ? project.video : undefined}
-            preload="none"
+            preload={shouldLoad && reducedMotion ? "metadata" : "none"}
             muted
             loop
             playsInline

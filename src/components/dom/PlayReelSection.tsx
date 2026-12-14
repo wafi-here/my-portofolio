@@ -90,7 +90,7 @@ export function PlayReelSection({
             />
           </div>
 
-          <div className="relative z-10 grid grid-cols-1 gap-8 md:grid-cols-[1.15fr_0.85fr] md:items-end">
+          <div className="relative z-30 grid grid-cols-1 gap-8 md:grid-cols-[1.15fr_0.85fr] md:items-end">
             <div className="space-y-5">
               <p className="font-mono text-xs tracking-widest text-[#5a6475] uppercase">
                 02 / Engineering Philosophy

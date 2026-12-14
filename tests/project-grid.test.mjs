@@ -5,12 +5,15 @@ import path from "node:path";
 
 const root = process.cwd();
 
-test("ProjectVideoCard uses preload=none + IntersectionObserver and has no duplicate title inside media frame", () => {
+test("ProjectVideoCard uses lazy preload (none before load, metadata under reducedMotion) + IntersectionObserver and has no duplicate title inside media frame", () => {
   const card = fs.readFileSync(
     path.join(root, "src/components/dom/ProjectVideoCard.tsx"),
     "utf8"
   );
-  assert.match(card, /preload=["']none["']/);
+  assert.match(
+    card,
+    /preload=\{shouldLoad\s*&&\s*reducedMotion\s*\?\s*["']metadata["']\s*:\s*["']none["']\}/
+  );
   assert.match(card, /IntersectionObserver/);
   assert.match(card, /fallbackVisual/);
   assert.match(card, /data-cursor=["']view["']/);

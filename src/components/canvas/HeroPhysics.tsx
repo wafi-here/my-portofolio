@@ -34,6 +34,8 @@ interface CrossNodeSpec {
   scale: number;
 }
 
+const CLUSTER_OFFSET_X = 0.2;
+
 // Deterministic layout matching Wafi's palette (no SSR/client hydration mismatch)
 const CROSS_SPECS: CrossNodeSpec[] = [
   { id: 0, variant: "cobalt", position: [0.0, 0.2, 0.4], rotation: [0.4, 0.5, 0.2], scale: 1.05 },
@@ -159,6 +161,7 @@ function CrossMeshGroup({
 }
 
 function FluidBackdropPlane({ reducedMotion }: { reducedMotion: boolean }) {
+  const meshRef = useRef<THREE.Mesh>(null);
   const materialRef = useRef<THREE.ShaderMaterial>(null);
   const smoothPointer = useRef(new THREE.Vector2(0.55, 0.5));
   const smoothVelocity = useRef(new THREE.Vector2(0, 0));
@@ -174,11 +177,21 @@ function FluidBackdropPlane({ reducedMotion }: { reducedMotion: boolean }) {
     []
   );
 
-  useFrame(({ pointer, size }, delta) => {
+  useFrame(({ camera, pointer, size, viewport }, delta) => {
+    const mesh = meshRef.current;
     const mat = materialRef.current;
     if (!mat) return;
 
-    const aspect = size.height > 0 ? size.width / size.height : 1.55;
+    const vp = viewport.getCurrentViewport(camera, [0, 0, -4.5]);
+    const aspect =
+      camera instanceof THREE.PerspectiveCamera && camera.aspect > 0
+        ? camera.aspect
+        : size.height > 0
+          ? size.width / size.height
+          : 1.55;
+    if (mesh) {
+      mesh.scale.set(vp.height * aspect, vp.height, 1);
+    }
     mat.uniforms.uAspect.value = aspect;
 
     if (reducedMotion) {
@@ -224,8 +237,13 @@ function FluidBackdropPlane({ reducedMotion }: { reducedMotion: boolean }) {
   });
 
   return (
-    <mesh position={[0, 0, -4.5]} renderOrder={-1}>
-      <planeGeometry args={[28, 18, 1, 1]} />
+    <mesh
+      ref={meshRef}
+      position={[0, 0, -4.5]}
+      scale={[16, 10, 1]}
+      renderOrder={-1}
+    >
+      <planeGeometry args={[1, 1, 1, 1]} />
       <shaderMaterial
         ref={materialRef}
         transparent
@@ -265,7 +283,7 @@ function StaticCrossCluster({
   });
 
   return (
-    <group ref={groupRef} position={[0.2, 0, 0]}>
+    <group ref={groupRef} position={[CLUSTER_OFFSET_X, 0, 0]}>
       {CROSS_SPECS.map((spec) => (
         <group
           key={spec.id}
@@ -303,6 +321,14 @@ function CrossBody({
 }: CrossBodyProps) {
   const bodyRef = useRef<RapierRigidBody>(null);
   const impulse = useMemo(() => new THREE.Vector3(), []);
+  const initialPosition = useMemo<[number, number, number]>(
+    () => [
+      spec.position[0] + CLUSTER_OFFSET_X,
+      spec.position[1],
+      spec.position[2],
+    ],
+    [spec.position]
+  );
 
   useFrame((_, delta) => {
     const api = bodyRef.current;
@@ -311,9 +337,9 @@ function CrossBody({
     const dt = Math.min(delta, 0.05);
     const t = api.translation();
 
-    // Soft spring pull toward cluster center (x offset slightly right for hero balance)
+    // Soft spring pull toward cluster center (aligned with StaticCrossCluster X offset)
     impulse
-      .set(0.45 - t.x, -t.y, -t.z)
+      .set(CLUSTER_OFFSET_X - t.x, -t.y, -t.z)
       .multiplyScalar(dt * 16 * spec.scale);
 
     api.applyImpulse(impulse, true);
@@ -327,7 +353,7 @@ function CrossBody({
         bodyRef.current = node;
         registerBody(spec.id, node);
       }}
-      position={spec.position}
+      position={initialPosition}
       rotation={spec.rotation}
       linearDamping={3.6}
       angularDamping={1.8}
@@ -464,7 +490,7 @@ export function HeroPhysicsScene() {
     if (reducedMotion || !physicsReady) return;
     bodiesMap.current.forEach((body) => {
       const p = body.translation();
-      const dir = new THREE.Vector3(p.x - 0.45, p.y, p.z).normalize();
+      const dir = new THREE.Vector3(p.x - CLUSTER_OFFSET_X, p.y, p.z).normalize();
       body.applyImpulse(dir.multiplyScalar(14), true);
       body.applyTorqueImpulse(
         {

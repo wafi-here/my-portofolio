@@ -100,10 +100,11 @@ export function ScopeAccordion({
               role="region"
               aria-labelledby={buttonId}
               aria-hidden={!isOpen}
-              className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              inert={!isOpen}
+              className={`grid transition-[grid-template-rows,opacity,visibility] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                 isOpen
-                  ? "grid-rows-[1fr] opacity-100"
-                  : "grid-rows-[0fr] opacity-0"
+                  ? "visible grid-rows-[1fr] opacity-100"
+                  : "invisible grid-rows-[0fr] opacity-0"
               }`}
             >
               <div className="overflow-hidden">

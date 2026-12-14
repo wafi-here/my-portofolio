@@ -87,35 +87,74 @@ export function MagneticCursor(): React.JSX.Element | null {
     const xTo = gsap.quickTo(el, "x", { duration: 0.22, ease: "power3.out" });
     const yTo = gsap.quickTo(el, "y", { duration: 0.22, ease: "power3.out" });
 
+    let isVisible = false;
+    let currentVariant: CursorVariant = "default";
+    let currentLabel = "";
+    let hasPointer = false;
+    let lastClientX = 0;
+    let lastClientY = 0;
+    let hoveredCursorEl: HTMLElement | null = null;
+    let rafId: number | null = null;
+
+    const applyTargetState = (nextVariant: CursorVariant, nextLabel: string) => {
+      if (nextVariant !== currentVariant) {
+        currentVariant = nextVariant;
+        setVariant(nextVariant);
+      }
+      if (nextLabel !== currentLabel) {
+        currentLabel = nextLabel;
+        setLabel(nextLabel);
+      }
+    };
+
     const updateTargetState = (target: EventTarget | null) => {
-      if (!(target instanceof Element)) {
-        setVariant("default");
-        setLabel("");
+      if (!(target instanceof Element) || !target.isConnected) {
+        hoveredCursorEl = null;
+        applyTargetState("default", "");
         return;
       }
 
       const cursorEl = target.closest<HTMLElement>("[data-cursor]");
-      if (!cursorEl) {
-        setVariant("default");
-        setLabel("");
+      if (!cursorEl || !cursorEl.isConnected) {
+        hoveredCursorEl = null;
+        applyTargetState("default", "");
         return;
       }
 
+      hoveredCursorEl = cursorEl;
       const nextType = cursorEl.dataset.cursor;
       if (isCursorVariant(nextType)) {
         const customLabel = cursorEl.dataset.cursorLabel;
-        setVariant(nextType);
-        setLabel(customLabel ?? DEFAULT_LABELS[nextType]);
+        applyTargetState(nextType, customLabel ?? DEFAULT_LABELS[nextType]);
       } else {
-        setVariant("default");
-        setLabel("");
+        applyTargetState("default", "");
       }
     };
 
+    const syncFromPoint = () => {
+      if (!hasPointer || !isVisible) return;
+      const targetAtPoint = document.elementFromPoint(lastClientX, lastClientY);
+      updateTargetState(targetAtPoint);
+    };
+
+    const scheduleSyncFromPoint = () => {
+      if (!hasPointer || !isVisible || rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        syncFromPoint();
+      });
+    };
+
     const handlePointerMove = (e: PointerEvent) => {
+      lastClientX = e.clientX;
+      lastClientY = e.clientY;
+      hasPointer = true;
       xTo(e.clientX);
       yTo(e.clientY);
-      setVisible(true);
+      if (!isVisible) {
+        isVisible = true;
+        setVisible(true);
+      }
       updateTargetState(e.target);
     };
 
@@ -123,18 +162,67 @@ export function MagneticCursor(): React.JSX.Element | null {
       updateTargetState(e.target);
     };
 
-    const handlePointerLeave = () => {
-      setVisible(false);
-      setVariant("default");
-      setLabel("");
+    const handlePointerDown = (e: PointerEvent) => {
+      lastClientX = e.clientX;
+      lastClientY = e.clientY;
+      hasPointer = true;
+      updateTargetState(e.target);
+      scheduleSyncFromPoint();
     };
 
+    const handleScroll = () => {
+      scheduleSyncFromPoint();
+    };
+
+    const handlePointerLeave = () => {
+      isVisible = false;
+      hasPointer = false;
+      hoveredCursorEl = null;
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      setVisible(false);
+      applyTargetState("default", "");
+    };
+
+    const mutationObserver =
+      typeof MutationObserver !== "undefined" && document.body
+        ? new MutationObserver((mutations) => {
+            if (!isVisible || !hasPointer) return;
+            if (mutations.every((m) => el.contains(m.target))) return;
+            if (hoveredCursorEl && !hoveredCursorEl.isConnected) {
+              hoveredCursorEl = null;
+              applyTargetState("default", "");
+            }
+            scheduleSyncFromPoint();
+          })
+        : null;
+
+    mutationObserver?.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["data-cursor", "data-cursor-label"],
+    });
+
     window.addEventListener("pointermove", handlePointerMove, { passive: true });
+    window.addEventListener("pointerdown", handlePointerDown, { passive: true });
+    window.addEventListener("scroll", handleScroll, {
+      passive: true,
+      capture: true,
+    });
     document.addEventListener("pointerover", handlePointerOver, { passive: true });
     document.documentElement.addEventListener("mouseleave", handlePointerLeave);
 
     return () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+      mutationObserver?.disconnect();
       window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("scroll", handleScroll, true);
       document.removeEventListener("pointerover", handlePointerOver);
       document.documentElement.removeEventListener("mouseleave", handlePointerLeave);
       root.classList.remove("has-custom-cursor");
