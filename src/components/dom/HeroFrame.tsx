@@ -41,24 +41,22 @@ export function HeroFrame({
             </span>
           </div>
 
-          {/* Center Stage: Giant Editorial Headline + Dedicated 3D Stage (no overlap) */}
-          <div className="relative my-4 grid flex-1 grid-cols-1 items-center gap-6 md:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)] md:gap-8">
-            <div className="pointer-events-none relative z-10 min-w-0 space-y-4">
+          {/* Center Stage: Giant Editorial Headline + Full-Hero 3D Play Arena */}
+          <div className="relative my-4 grid flex-1 grid-cols-1 items-center">
+            <div className="pointer-events-none relative z-10 space-y-4">
               <h1
-                className="font-bold leading-[0.94] tracking-[-0.045em] text-[#0e1015]"
-                style={{ fontSize: "clamp(3rem, 7.6vw, 6.75rem)" }}
+                className="max-w-[10ch] font-bold leading-[0.92] tracking-[-0.045em] text-[#0e1015]"
+                style={{ fontSize: "clamp(3.25rem, 10vw, 8.75rem)" }}
               >
-                Wafi
-                <br />
-                Annafis
+                Wafi Annafis
               </h1>
             </div>
 
             <div
               aria-label="Interactive 3D Linux Tux character"
               data-cursor="drag"
-              data-cursor-label="DRAG"
-              className="relative z-20 h-[260px] w-full sm:h-[320px] md:h-full md:min-h-[340px]"
+              data-cursor-label="THROW"
+              className="absolute inset-0 z-20"
             >
               <HeroPhysics />
             </div>
@@ -73,7 +71,7 @@ export function HeroFrame({
               </p>
               <p className="font-mono text-xs text-[#5a6475]">
                 {totalContributions.toLocaleString()} GitHub contributions in the
-                last year · Click or drag sculpture
+                last year · Drag and throw Tux across the hero
               </p>
             </div>
 

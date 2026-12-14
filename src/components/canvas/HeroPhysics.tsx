@@ -9,11 +9,12 @@ import React, {
   useState,
 } from "react";
 import * as THREE from "three";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { PerspectiveCamera, useGLTF } from "@react-three/drei";
 import {
   BallCollider,
   CapsuleCollider,
+  CuboidCollider,
   Physics,
   RigidBody,
   type RapierRigidBody,
@@ -25,8 +26,8 @@ import {
 } from "./SceneCanvas";
 
 const MODEL_PATH = "/linux-char.glb";
-const TARGET_MODEL_SIZE = 3.85;
-const CLUSTER_OFFSET_X = 0;
+const TARGET_MODEL_SIZE = 2.2;
+const REST_OFFSET_FALLBACK_X = 2.25;
 
 const FLUID_VERTEX_SHADER = /* glsl */ `
   varying vec2 vUv;
@@ -69,7 +70,6 @@ const FLUID_FRAGMENT_SHADER = /* glsl */ `
     vec3 tint = mix(periwinkle, cobalt, clamp(cursorGlow * 1.15, 0.0, 1.0));
     tint = mix(tint, cyanIridescent, iridescence * 0.35 * clamp(speed + 0.2, 0.0, 1.0));
 
-    // Feather smoothly toward edges so no rectangular shader seam shows over #f4f7fb
     float edgeFade = smoothstep(0.56, 0.22, length(vUv - 0.5));
     float field = clamp(
       (cursorGlow * 0.34 +
@@ -225,30 +225,42 @@ function NormalizedLinuxModel() {
 
 function StaticPlaceholderSculpture() {
   return (
-    <group position={[CLUSTER_OFFSET_X, 0, 0]}>
+    <group position={[REST_OFFSET_FALLBACK_X, 0, 0]}>
       <mesh>
-        <capsuleGeometry args={[0.9, 1.35, 16, 28]} />
+        <capsuleGeometry args={[0.55, 0.8, 16, 24]} />
         <meshStandardMaterial color="#10131a" roughness={0.35} metalness={0.2} />
       </mesh>
     </group>
   );
 }
 
-interface InteractiveSpinState {
+interface InteractiveThrowState {
   dragging: boolean;
-  lastX: number;
-  lastY: number;
+  moved: boolean;
+  worldX: number;
+  worldY: number;
+  velX: number;
+  velY: number;
+  lastTimestamp: number;
   yaw: number;
   pitch: number;
-  moved: boolean;
+}
+
+function getRestingHomeX(viewportWidth: number): number {
+  // On wide viewports rest cleanly to the right of "Wafi Annafis";
+  // on narrow viewports stay near center-right inside the bounds.
+  if (viewportWidth < 6) {
+    return THREE.MathUtils.clamp(viewportWidth * 0.18, 0.6, 1.4);
+  }
+  return THREE.MathUtils.clamp(viewportWidth * 0.23, 1.5, 3.1);
 }
 
 function StaticLinuxHero({
   reducedMotion,
-  spinStateRef,
+  throwStateRef,
 }: {
   reducedMotion: boolean;
-  spinStateRef: React.MutableRefObject<InteractiveSpinState>;
+  throwStateRef: React.MutableRefObject<InteractiveThrowState>;
 }) {
   const groupRef = useRef<THREE.Group>(null);
 
@@ -260,67 +272,136 @@ function StaticLinuxHero({
     const damp = reducedMotion ? 1 : 1 - Math.exp(-dt * 7);
     const t = state.clock.getElapsedTime();
 
-    const idleYaw = reducedMotion ? -0.25 : Math.sin(t * 0.45) * 0.22 - 0.15;
+    const homeX = getRestingHomeX(state.viewport.width);
+    const homeY = state.viewport.width < 6 ? -0.35 : 0;
+
+    const idleYaw = reducedMotion ? -0.25 : Math.sin(t * 0.45) * 0.2 - 0.18;
     const idlePitch = reducedMotion ? 0 : Math.sin(t * 0.6) * 0.05;
-    const pointerYaw = reducedMotion ? 0 : state.pointer.x * 0.35;
-    const pointerPitch = reducedMotion ? 0 : -state.pointer.y * 0.2;
+    const pointerYaw = reducedMotion ? 0 : state.pointer.x * 0.3;
+    const pointerPitch = reducedMotion ? 0 : -state.pointer.y * 0.18;
 
-    const targetYaw = spinStateRef.current.yaw + idleYaw + pointerYaw;
-    const targetPitch = THREE.MathUtils.clamp(
-      spinStateRef.current.pitch + idlePitch + pointerPitch,
-      -0.65,
-      0.65
+    group.position.x = THREE.MathUtils.lerp(group.position.x, homeX, damp);
+    group.position.y = THREE.MathUtils.lerp(
+      group.position.y,
+      homeY + (reducedMotion ? 0 : Math.sin(t * 0.85) * 0.08),
+      damp
     );
-
-    group.rotation.y = THREE.MathUtils.lerp(group.rotation.y, targetYaw, damp);
-    group.rotation.x = THREE.MathUtils.lerp(group.rotation.x, targetPitch, damp);
-    group.position.y = reducedMotion ? 0 : Math.sin(t * 0.85) * 0.1;
+    group.rotation.y = THREE.MathUtils.lerp(
+      group.rotation.y,
+      throwStateRef.current.yaw + idleYaw + pointerYaw,
+      damp
+    );
+    group.rotation.x = THREE.MathUtils.lerp(
+      group.rotation.x,
+      THREE.MathUtils.clamp(
+        throwStateRef.current.pitch + idlePitch + pointerPitch,
+        -0.65,
+        0.65
+      ),
+      damp
+    );
   });
 
   return (
-    <group ref={groupRef} position={[CLUSTER_OFFSET_X, 0, 0]}>
+    <group ref={groupRef} position={[REST_OFFSET_FALLBACK_X, 0, 0]}>
       <NormalizedLinuxModel />
     </group>
+  );
+}
+
+/**
+ * Dynamic kinematic walls matched to the hero viewport bounds so Tux bounces
+ * inside the full hero area when thrown, instead of disappearing off-screen.
+ */
+function HeroViewportWalls() {
+  const leftWall = useRef<RapierRigidBody>(null);
+  const rightWall = useRef<RapierRigidBody>(null);
+  const topWall = useRef<RapierRigidBody>(null);
+  const bottomWall = useRef<RapierRigidBody>(null);
+
+  useFrame(({ viewport }) => {
+    const halfW = Math.max(2.5, viewport.width / 2) + 0.45;
+    const halfH = Math.max(2, viewport.height / 2) + 0.45;
+
+    leftWall.current?.setNextKinematicTranslation({ x: -halfW, y: 0, z: 0 });
+    rightWall.current?.setNextKinematicTranslation({ x: halfW, y: 0, z: 0 });
+    topWall.current?.setNextKinematicTranslation({ x: 0, y: halfH, z: 0 });
+    bottomWall.current?.setNextKinematicTranslation({ x: 0, y: -halfH, z: 0 });
+  });
+
+  return (
+    <>
+      <RigidBody ref={leftWall} type="kinematicPosition" colliders={false} restitution={0.75}>
+        <CuboidCollider args={[0.5, 16, 4]} />
+      </RigidBody>
+      <RigidBody ref={rightWall} type="kinematicPosition" colliders={false} restitution={0.75}>
+        <CuboidCollider args={[0.5, 16, 4]} />
+      </RigidBody>
+      <RigidBody ref={topWall} type="kinematicPosition" colliders={false} restitution={0.75}>
+        <CuboidCollider args={[24, 0.5, 4]} />
+      </RigidBody>
+      <RigidBody ref={bottomWall} type="kinematicPosition" colliders={false} restitution={0.75}>
+        <CuboidCollider args={[24, 0.5, 4]} />
+      </RigidBody>
+      {/* Keep Tux inside visible depth */}
+      <RigidBody type="fixed" position={[0, 0, -2.5]} colliders={false} restitution={0.6}>
+        <CuboidCollider args={[24, 16, 0.5]} />
+      </RigidBody>
+      <RigidBody type="fixed" position={[0, 0, 2.5]} colliders={false} restitution={0.6}>
+        <CuboidCollider args={[24, 16, 0.5]} />
+      </RigidBody>
+    </>
   );
 }
 
 function PhysicsLinuxHero({
   reducedMotion,
   bodyRef,
-  spinStateRef,
+  throwStateRef,
 }: {
   reducedMotion: boolean;
   bodyRef: React.RefObject<RapierRigidBody | null>;
-  spinStateRef: React.MutableRefObject<InteractiveSpinState>;
+  throwStateRef: React.MutableRefObject<InteractiveThrowState>;
 }) {
   const visualRef = useRef<THREE.Group>(null);
   const impulse = useMemo(() => new THREE.Vector3(), []);
-  const home = useMemo(() => new THREE.Vector3(CLUSTER_OFFSET_X, 0, 0), []);
 
   useFrame((state, delta) => {
     const api = bodyRef.current;
     const dt = Math.min(delta, 0.05);
+    const throwState = throwStateRef.current;
 
     if (api && !reducedMotion) {
       const t = api.translation();
-      impulse
-        .set(home.x - t.x, home.y - t.y, home.z - t.z)
-        .multiplyScalar(dt * 36);
-      api.applyImpulse(impulse, true);
+      const homeX = getRestingHomeX(state.viewport.width);
+      const homeY = state.viewport.width < 6 ? -0.35 : 0;
 
-      // Gentle uprighting torque toward user drag target + pointer look
+      if (throwState.dragging) {
+        // Carry Tux smoothly toward cursor while dragging
+        const pullX = (throwState.worldX - t.x) * 14;
+        const pullY = (throwState.worldY - t.y) * 14;
+        api.setLinvel({ x: pullX, y: pullY, z: -t.z * 8 }, true);
+      } else {
+        // Gentle return spring so throws glide all the way across the hero before drifting home
+        impulse
+          .set(homeX - t.x, homeY - t.y, -t.z)
+          .multiplyScalar(dt * 4.2);
+        api.applyImpulse(impulse, true);
+      }
+
+      // Soft uprighting torque toward user look/idle pose
       const rot = api.rotation();
       const currentQuat = new THREE.Quaternion(rot.x, rot.y, rot.z, rot.w);
       const targetEuler = new THREE.Euler(
         THREE.MathUtils.clamp(
-          spinStateRef.current.pitch - state.pointer.y * 0.18,
+          throwState.pitch - state.pointer.y * 0.16,
           -0.65,
           0.65
         ),
-        spinStateRef.current.yaw +
-          state.pointer.x * 0.32 +
-          Math.sin(state.clock.getElapsedTime() * 0.45) * 0.14 -
-          0.12,
+        throwState.yaw +
+          state.pointer.x * 0.28 +
+          Math.sin(state.clock.getElapsedTime() * 0.45) * 0.12 -
+          0.16,
         0
       );
       const targetQuat = new THREE.Quaternion().setFromEuler(targetEuler);
@@ -330,9 +411,9 @@ function PhysicsLinuxHero({
       }
       api.applyTorqueImpulse(
         {
-          x: deltaQuat.x * dt * 26,
-          y: deltaQuat.y * dt * 26,
-          z: deltaQuat.z * dt * 26,
+          x: deltaQuat.x * dt * 10,
+          y: deltaQuat.y * dt * 10,
+          z: deltaQuat.z * dt * 10,
         },
         true
       );
@@ -340,21 +421,21 @@ function PhysicsLinuxHero({
 
     if (visualRef.current && !reducedMotion) {
       visualRef.current.position.y =
-        Math.sin(state.clock.getElapsedTime() * 1.1) * 0.06;
+        Math.sin(state.clock.getElapsedTime() * 1.1) * 0.05;
     }
   });
 
   return (
     <RigidBody
       ref={bodyRef}
-      position={[CLUSTER_OFFSET_X, 0, 0]}
-      linearDamping={4.2}
-      angularDamping={3.4}
-      restitution={0.35}
-      friction={0.4}
+      position={[REST_OFFSET_FALLBACK_X, 0, 0]}
+      linearDamping={1.25}
+      angularDamping={1.65}
+      restitution={0.78}
+      friction={0.3}
       colliders={false}
     >
-      <CapsuleCollider args={[0.95, 1.05]} />
+      <CapsuleCollider args={[0.55, 0.62]} />
       <group ref={visualRef}>
         <NormalizedLinuxModel />
       </group>
@@ -364,25 +445,36 @@ function PhysicsLinuxHero({
 
 /**
  * Invisible kinematic sphere that tracks the user's pointer in 3D space
- * and nudges the character smoothly when moving the cursor across the stage.
+ * and nudges Tux smoothly when the cursor sweeps across the hero stage.
  */
-function PointerRepulsor({ reducedMotion }: { reducedMotion: boolean }) {
+function PointerRepulsor({
+  reducedMotion,
+  throwStateRef,
+}: {
+  reducedMotion: boolean;
+  throwStateRef: React.MutableRefObject<InteractiveThrowState>;
+}) {
   const ref = useRef<RapierRigidBody>(null);
   const target = useMemo(() => new THREE.Vector3(), []);
 
   useFrame(({ pointer, viewport }) => {
     if (!ref.current || reducedMotion) return;
+    if (throwStateRef.current.dragging) {
+      // Park repulsor out of the way while dragging Tux directly
+      ref.current.setNextKinematicTranslation({ x: 0, y: 0, z: 20 });
+      return;
+    }
     target.set(
       (pointer.x * viewport.width) / 2,
       (pointer.y * viewport.height) / 2,
-      0.55
+      0.2
     );
     ref.current.setNextKinematicTranslation(target);
   });
 
   return (
     <RigidBody ref={ref} type="kinematicPosition" colliders={false}>
-      <BallCollider args={[1.05]} />
+      <BallCollider args={[0.75]} />
     </RigidBody>
   );
 }
@@ -391,13 +483,16 @@ export function HeroPhysicsScene() {
   const { reducedMotion } = useScenePreferences();
   const [physicsReady, setPhysicsReady] = useState(false);
   const bodyRef = useRef<RapierRigidBody | null>(null);
-  const spinStateRef = useRef<InteractiveSpinState>({
+  const throwStateRef = useRef<InteractiveThrowState>({
     dragging: false,
-    lastX: 0,
-    lastY: 0,
+    moved: false,
+    worldX: REST_OFFSET_FALLBACK_X,
+    worldY: 0,
+    velX: 0,
+    velY: 0,
+    lastTimestamp: 0,
     yaw: -0.15,
     pitch: 0.04,
-    moved: false,
   });
 
   useEffect(() => {
@@ -433,46 +528,82 @@ export function HeroPhysicsScene() {
   }, [reducedMotion]);
 
   const handlePointerDown = useCallback(
-    (e: { clientX: number; clientY: number }) => {
-      spinStateRef.current.dragging = true;
-      spinStateRef.current.lastX = e.clientX;
-      spinStateRef.current.lastY = e.clientY;
-      spinStateRef.current.moved = false;
-    },
-    []
-  );
-
-  const handlePointerMove = useCallback(
-    (e: { clientX: number; clientY: number }) => {
-      const state = spinStateRef.current;
-      if (!state.dragging || reducedMotion) return;
-      const dx = e.clientX - state.lastX;
-      const dy = e.clientY - state.lastY;
-      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
-        state.moved = true;
-      }
-      state.lastX = e.clientX;
-      state.lastY = e.clientY;
-      state.yaw += dx * 0.012;
-      state.pitch = THREE.MathUtils.clamp(state.pitch + dy * 0.008, -0.65, 0.65);
+    (e: ThreeEvent<PointerEvent>) => {
+      if (reducedMotion) return;
+      const state = throwStateRef.current;
+      state.dragging = true;
+      state.moved = false;
+      state.worldX = e.point.x;
+      state.worldY = e.point.y;
+      state.velX = 0;
+      state.velY = 0;
+      state.lastTimestamp = performance.now();
     },
     [reducedMotion]
   );
 
-  const handlePointerUp = useCallback(() => {
-    const state = spinStateRef.current;
-    const wasClick = state.dragging && !state.moved;
+  const handlePointerMove = useCallback(
+    (e: ThreeEvent<PointerEvent>) => {
+      const state = throwStateRef.current;
+      if (!state.dragging || reducedMotion) return;
+
+      const now = performance.now();
+      const dtSec = Math.max(0.008, (now - state.lastTimestamp) / 1000);
+      const dx = e.point.x - state.worldX;
+      const dy = e.point.y - state.worldY;
+
+      if (Math.hypot(dx, dy) > 0.06) {
+        state.moved = true;
+      }
+
+      const instantVx = dx / dtSec;
+      const instantVy = dy / dtSec;
+      state.velX = THREE.MathUtils.lerp(state.velX, instantVx, 0.55);
+      state.velY = THREE.MathUtils.lerp(state.velY, instantVy, 0.55);
+      state.worldX = e.point.x;
+      state.worldY = e.point.y;
+      state.lastTimestamp = now;
+      state.yaw += dx * 0.25;
+    },
+    [reducedMotion]
+  );
+
+  const releaseThrow = useCallback(() => {
+    const state = throwStateRef.current;
+    if (!state.dragging) return;
+    const wasClick = !state.moved;
     state.dragging = false;
 
-    if (wasClick && !reducedMotion) {
-      state.yaw += Math.PI * 0.45;
-      const api = bodyRef.current;
-      if (api) {
-        api.applyImpulse({ x: 0, y: 4.5, z: -1.5 }, true);
-        api.applyTorqueImpulse({ x: 0.4, y: 5.5, z: 0 }, true);
-      }
+    if (reducedMotion) return;
+
+    const api = bodyRef.current;
+    if (!api) return;
+
+    if (wasClick) {
+      // Playful hop + spin on click
+      state.yaw += Math.PI * 0.5;
+      api.applyImpulse({ x: -3.5, y: 6.5, z: 0.4 }, true);
+      api.applyTorqueImpulse({ x: 0.5, y: 7.5, z: -0.4 }, true);
+    } else {
+      // Launch Tux across the full hero stage along the throw vector
+      const throwVx = THREE.MathUtils.clamp(state.velX, -24, 24);
+      const throwVy = THREE.MathUtils.clamp(state.velY, -20, 20);
+      api.setLinvel({ x: throwVx, y: throwVy, z: 0 }, true);
+      api.applyTorqueImpulse(
+        {
+          x: -throwVy * 0.25,
+          y: throwVx * 0.35,
+          z: -throwVx * 0.18,
+        },
+        true
+      );
     }
   }, [reducedMotion]);
+
+  useEffect(() => {
+    window.addEventListener("pointerup", releaseThrow);
+    return () => window.removeEventListener("pointerup", releaseThrow);
+  }, [releaseThrow]);
 
   return (
     <>
@@ -481,35 +612,37 @@ export function HeroPhysicsScene() {
       <directionalLight position={[-4, 5, 6]} intensity={0.9} color="#ffffff" />
       <FluidBackdropPlane reducedMotion={reducedMotion} />
 
-      {/* Invisible interactive plane for drag-rotate and click-impulse */}
+      {/* Full-hero invisible plane capturing pointer drag & throw coordinates */}
       <mesh
-        position={[0, 0, 1.5]}
+        position={[0, 0, 0]}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerLeave={() => {
-          spinStateRef.current.dragging = false;
-        }}
+        onPointerUp={releaseThrow}
+        onPointerLeave={releaseThrow}
         visible={false}
       >
-        <planeGeometry args={[28, 18]} />
+        <planeGeometry args={[40, 24]} />
         <meshBasicMaterial />
       </mesh>
 
       <Suspense fallback={<StaticPlaceholderSculpture />}>
         {physicsReady && !reducedMotion ? (
           <Physics gravity={[0, 0, 0]} timeStep="vary">
-            <PointerRepulsor reducedMotion={reducedMotion} />
+            <HeroViewportWalls />
+            <PointerRepulsor
+              reducedMotion={reducedMotion}
+              throwStateRef={throwStateRef}
+            />
             <PhysicsLinuxHero
               reducedMotion={reducedMotion}
               bodyRef={bodyRef}
-              spinStateRef={spinStateRef}
+              throwStateRef={throwStateRef}
             />
           </Physics>
         ) : (
           <StaticLinuxHero
             reducedMotion={reducedMotion}
-            spinStateRef={spinStateRef}
+            throwStateRef={throwStateRef}
           />
         )}
       </Suspense>
@@ -536,7 +669,7 @@ export function HeroPhysics({
         <div className="grid h-full w-full place-items-center">
           <svg
             viewBox="0 0 320 320"
-            className="h-full w-full max-w-[300px]"
+            className="h-full w-full max-w-[220px]"
             fill="none"
             aria-hidden="true"
           >
