@@ -1,0 +1,62 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+
+const root = process.cwd();
+
+test("ProjectVideoCard uses preload=none + IntersectionObserver and has no duplicate title inside media frame", () => {
+  const card = fs.readFileSync(
+    path.join(root, "src/components/dom/ProjectVideoCard.tsx"),
+    "utf8"
+  );
+  assert.match(card, /preload=["']none["']/);
+  assert.match(card, /IntersectionObserver/);
+  assert.match(card, /fallbackVisual/);
+  assert.match(card, /data-cursor=["']view["']/);
+  assert.match(card, /terminal/);
+  assert.match(card, /edge-ai/);
+  assert.match(card, /architecture/);
+  assert.match(card, /useScenePreferences|prefers-reduced-motion/);
+  // Media frame should not render {project.title} inside the 16:10 visual container
+  const mediaMatch = card.match(/aspect-\[16\/10\][\s\S]*?<\/div>\s*\n\s*<div/);
+  if (mediaMatch) {
+    assert.equal(
+      /project\.title/.test(mediaMatch[0]),
+      false,
+      "title must not be duplicated inside card visual frame"
+    );
+  }
+});
+
+test("ProjectGrid and CaseStudyOverlay implement 2-col grid, GSAP curtain, and pathname/modified-click safety", () => {
+  const grid = fs.readFileSync(
+    path.join(root, "src/components/dom/ProjectGrid.tsx"),
+    "utf8"
+  );
+  const overlay = fs.readFileSync(
+    path.join(root, "src/components/dom/CaseStudyOverlay.tsx"),
+    "utf8"
+  );
+
+  assert.match(grid, /CaseStudyOverlay/);
+  assert.match(grid, /ProjectVideoCard/);
+  assert.match(grid, /md:grid-cols-2/);
+  assert.match(grid, /metaKey|ctrlKey/);
+  assert.match(grid, /usePathname/);
+  assert.match(overlay, /#0c0e14/);
+  assert.match(overlay, /gsap/);
+});
+
+test("Project detail page renders video player, reelClips switcher, repo pill, HeaderNav clearance, and back link", () => {
+  const page = fs.readFileSync(
+    path.join(root, "src/app/projects/[slug]/page.tsx"),
+    "utf8"
+  );
+  assert.match(page, /metadata\.video/);
+  assert.match(page, /metadata\.repoUrl/);
+  assert.match(page, /metadata\.reelClips/);
+  assert.match(page, /preload=["']metadata["']/);
+  assert.match(page, /← Back|Back to work/);
+  assert.match(page, /HeaderNav|pt-24/);
+});
