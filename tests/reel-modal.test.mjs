@@ -52,6 +52,8 @@ test("PlayReelSection renders editorial statement, OUR APPROACH anchor, KineticR
   assert.match(section, /data-cursor=["']play["']/);
   assert.match(section, /preload=["']none["']/);
   assert.match(section, /IntersectionObserver/);
+  assert.match(section, /isInView/);
+  assert.match(section, /\[ambientLoaded,\s*isInView,\s*reducedMotion\]/);
   assert.match(section, /\/(digital-inheritance|fdi-call)\.mp4/);
   assert.equal(
     /\/(hypertrack-pro|riyadhul-mubarokah)\.mp4/.test(section),

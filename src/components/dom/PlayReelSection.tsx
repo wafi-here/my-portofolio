@@ -20,6 +20,7 @@ export function PlayReelSection({
 
   const [reelOpen, setReelOpen] = useState(false);
   const [ambientLoaded, setAmbientLoaded] = useState(false);
+  const [isInView, setIsInView] = useState(false);
 
   const reelItems = useMemo(() => buildReelItems(projects), [projects]);
 
@@ -32,14 +33,9 @@ export function PlayReelSection({
         const entry = entries[0];
         if (!entry) return;
 
-        const video = ambientVideoRef.current;
+        setIsInView(entry.isIntersecting);
         if (entry.isIntersecting) {
           setAmbientLoaded(true);
-          if (video && !reducedMotion) {
-            video.play().catch(() => {});
-          }
-        } else if (video && !video.paused) {
-          video.pause();
         }
       },
       { threshold: 0.15 }
@@ -47,7 +43,18 @@ export function PlayReelSection({
 
     observer.observe(target);
     return () => observer.disconnect();
-  }, [reducedMotion]);
+  }, []);
+
+  useEffect(() => {
+    const video = ambientVideoRef.current;
+    if (!video || !ambientLoaded) return;
+
+    if (isInView && !reducedMotion) {
+      video.play().catch(() => {});
+    } else if (!video.paused) {
+      video.pause();
+    }
+  }, [ambientLoaded, isInView, reducedMotion]);
 
   const handleApproachClick = useCallback(
     (event: React.MouseEvent<HTMLAnchorElement>) => {
