@@ -14,6 +14,7 @@ export function HeaderNav(): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
   const wasOpenRef = useRef(false);
 
   const closeMenu = useCallback(() => {
@@ -22,7 +23,6 @@ export function HeaderNav(): React.JSX.Element {
 
   useEffect(() => {
     if (!open) {
-      document.body.style.overflow = "";
       if (wasOpenRef.current) {
         wasOpenRef.current = false;
         menuButtonRef.current?.focus();
@@ -42,6 +42,37 @@ export function HeaderNav(): React.JSX.Element {
       if (event.key === "Escape") {
         event.preventDefault();
         closeMenu();
+        return;
+      }
+
+      if (event.key === "Tab") {
+        const drawer = drawerRef.current;
+        if (!drawer) return;
+
+        const focusable = Array.from(
+          drawer.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+
+        if (focusable.length === 0) {
+          event.preventDefault();
+          return;
+        }
+
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement;
+
+        if (event.shiftKey) {
+          if (active === first || !drawer.contains(active)) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (active === last || !drawer.contains(active)) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
 
@@ -56,7 +87,10 @@ export function HeaderNav(): React.JSX.Element {
 
   return (
     <>
-      <header className="sticky top-0 z-50 flex h-16 items-center border-b border-border bg-[#e4eaf3]/85 backdrop-blur-md">
+      <header
+        inert={open}
+        className="sticky top-0 z-50 flex h-16 items-center border-b border-border bg-[#e4eaf3]/85 backdrop-blur-md"
+      >
         <div className="mx-auto flex w-full max-w-[1280px] items-center justify-between px-5 md:px-12">
           <Link
             href="/#top"
@@ -100,11 +134,13 @@ export function HeaderNav(): React.JSX.Element {
 
       {/* Full-screen dark Lusion studio drawer */}
       <div
+        ref={drawerRef}
         id="studio-nav-drawer"
         role="dialog"
         aria-modal="true"
         aria-label="Site navigation"
         aria-hidden={!open}
+        inert={!open}
         className={`fixed inset-0 z-[70] flex flex-col justify-between bg-[#0c0e14] px-5 py-6 text-[#f2f5fa] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] md:px-12 md:py-8 ${
           open
             ? "pointer-events-auto visible translate-y-0 opacity-100"

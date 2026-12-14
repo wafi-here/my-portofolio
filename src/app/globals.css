@@ -181,7 +181,10 @@ details > summary::-webkit-details-marker {
 @media (hover: hover) and (pointer: fine) {
   .has-custom-cursor,
   .has-custom-cursor a,
-  .has-custom-cursor button {
+  .has-custom-cursor button,
+  .has-custom-cursor [data-cursor],
+  .has-custom-cursor [data-cursor] *,
+  .has-custom-cursor [data-cursor]:active {
     cursor: none;
   }
 }

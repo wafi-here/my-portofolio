@@ -57,7 +57,7 @@ export function HeroFrame({
               aria-label="Interactive 3D geometric sculpture"
               data-cursor="drag"
               data-cursor-label="DRAG"
-              className="absolute inset-0 z-20 cursor-grab active:cursor-grabbing md:left-[18%]"
+              className="absolute inset-0 z-20 md:left-[18%]"
             >
               <HeroPhysics />
             </div>
