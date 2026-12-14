@@ -578,8 +578,8 @@ export function SpatialTunnel({
       <div
         className={
           reducedMotion
-            ? "relative mx-auto flex min-h-[70svh] w-full flex-col justify-between overflow-hidden px-5 py-8 md:px-12"
-            : "sticky top-0 flex h-[100svh] w-full flex-col justify-between overflow-hidden px-5 pt-20 pb-6 md:px-12 md:pt-24 md:pb-8"
+            ? "relative z-30 mx-auto flex min-h-[70svh] w-full flex-col justify-between overflow-hidden px-5 py-8 md:px-12"
+            : "sticky top-0 z-30 flex h-[100svh] w-full flex-col justify-between overflow-hidden px-5 pt-20 pb-6 md:px-12 md:pt-24 md:pb-8"
         }
       >
         {/* Background 3D corridor rendered inside the shared SceneCanvas */}

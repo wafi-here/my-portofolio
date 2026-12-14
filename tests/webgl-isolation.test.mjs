@@ -102,6 +102,35 @@ test("SpatialTunnel implements isolated 3-stage finale with additive glow, dispo
   assert.match(tunnel, /https:\/\/github\.com\/wafi-here/);
 });
 
+test("SpatialTunnel sticky viewport declares z-30+ above SceneCanvas z-20 Canvas without opaque background", () => {
+  const sceneCanvas = fs.readFileSync(sceneCanvasPath, "utf8");
+  const tunnel = fs.readFileSync(spatialTunnelPath, "utf8");
+
+  const canvasLayerMatch = sceneCanvas.match(/fixed inset-0 z-(\d+)/);
+  assert.ok(canvasLayerMatch, "SceneCanvas must declare fixed inset-0 z-* layer");
+  const canvasZ = Number(canvasLayerMatch[1]);
+
+  const stickyMatch = tunnel.match(/["']([^"']*sticky\s+top-0[^"']*)["']/);
+  assert.ok(stickyMatch, "SpatialTunnel must render a sticky top-0 viewport wrapper");
+  const stickyClasses = stickyMatch[1];
+
+  const stickyZMatch = stickyClasses.match(/\bz-(?:\[(\d+)\]|(\d+))\b/);
+  assert.ok(
+    stickyZMatch,
+    `SpatialTunnel sticky top-0 wrapper must declare an explicit z-index above z-${canvasZ}; got "${stickyClasses}"`
+  );
+  const stickyZ = Number(stickyZMatch[1] ?? stickyZMatch[2]);
+  assert.ok(
+    stickyZ > canvasZ,
+    `SpatialTunnel sticky wrapper z-${stickyZ} must be greater than SceneCanvas Canvas z-${canvasZ}`
+  );
+  assert.equal(
+    /\bbg-\[#0c0e14\]/.test(stickyClasses),
+    false,
+    "SpatialTunnel sticky wrapper must stay transparent so SceneCanvas WebGL renders behind HUD"
+  );
+});
+
 test("ScopeAccordion renders light-surface hairline accordion with aria-expanded and cobalt rotation indicator", () => {
   const accordion = fs.readFileSync(scopeAccordionPath, "utf8");
 
