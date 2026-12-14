@@ -102,33 +102,94 @@ test("SpatialTunnel implements isolated 3-stage finale with additive glow, dispo
   assert.match(tunnel, /https:\/\/github\.com\/wafi-here/);
 });
 
-test("SpatialTunnel sticky viewport declares z-30+ above SceneCanvas z-20 Canvas without opaque background", () => {
+function assertNoTrappingStackingContext(classText, label) {
+  assert.equal(
+    /\bz-(?:\[\d+\]|\d+)\b/.test(classText),
+    false,
+    `${label} must not introduce a z-* stacking context (${classText})`
+  );
+  assert.equal(
+    /\b(?:sticky|fixed|isolate)\b/.test(classText),
+    false,
+    `${label} must not introduce sticky/fixed/isolate positioning (${classText})`
+  );
+  assert.equal(
+    /\bopacity-(?!100\b)\d+/.test(classText),
+    false,
+    `${label} must not introduce partial opacity stacking context (${classText})`
+  );
+  assert.equal(
+    /\b(?:translate-|scale-|rotate-)/.test(classText),
+    false,
+    `${label} must not introduce CSS transform stacking context (${classText})`
+  );
+}
+
+test("SpatialTunnel viewport wrappers layer above SceneCanvas z-20 Canvas without opaque bg or ancestor traps", () => {
   const sceneCanvas = fs.readFileSync(sceneCanvasPath, "utf8");
   const tunnel = fs.readFileSync(spatialTunnelPath, "utf8");
+  const page = fs.readFileSync(homePagePath, "utf8");
 
   const canvasLayerMatch = sceneCanvas.match(/fixed inset-0 z-(\d+)/);
   assert.ok(canvasLayerMatch, "SceneCanvas must declare fixed inset-0 z-* layer");
   const canvasZ = Number(canvasLayerMatch[1]);
 
-  const stickyMatch = tunnel.match(/["']([^"']*sticky\s+top-0[^"']*)["']/);
-  assert.ok(stickyMatch, "SpatialTunnel must render a sticky top-0 viewport wrapper");
-  const stickyClasses = stickyMatch[1];
+  // Verify reducedMotion & !reducedMotion viewport wrapper branches directly inside <section ref={sectionRef}>
+  const viewportBranchesMatch = tunnel.match(
+    /<section\s+ref=\{sectionRef\}[\s\S]*?>\s*<div\s+className=\{\s*reducedMotion\s*\?\s*"([^"]+)"\s*:\s*"([^"]+)"/
+  );
+  assert.ok(
+    viewportBranchesMatch,
+    "SpatialTunnel must declare explicit reducedMotion / !reducedMotion viewport wrapper classes inside <section>"
+  );
+  const [, reducedClasses, stickyClasses] = viewportBranchesMatch;
 
-  const stickyZMatch = stickyClasses.match(/\bz-(?:\[(\d+)\]|(\d+))\b/);
-  assert.ok(
-    stickyZMatch,
-    `SpatialTunnel sticky top-0 wrapper must declare an explicit z-index above z-${canvasZ}; got "${stickyClasses}"`
+  assert.match(stickyClasses, /\bsticky\s+top-0\b/);
+  for (const [branchName, classes] of [
+    ["reducedMotion", reducedClasses],
+    ["sticky !reducedMotion", stickyClasses],
+  ]) {
+    const zMatch = classes.match(/\bz-(?:\[(\d+)\]|(\d+))\b/);
+    assert.ok(
+      zMatch,
+      `SpatialTunnel ${branchName} wrapper must declare an explicit z-index above z-${canvasZ}; got "${classes}"`
+    );
+    const branchZ = Number(zMatch[1] ?? zMatch[2]);
+    assert.ok(
+      branchZ >= 30 && branchZ > canvasZ,
+      `SpatialTunnel ${branchName} wrapper z-${branchZ} must be >= 30 and above SceneCanvas Canvas z-${canvasZ}`
+    );
+    assert.equal(
+      /\bbg-(?!transparent\b)\S+/.test(classes),
+      false,
+      `SpatialTunnel ${branchName} wrapper must have no opaque bg-* class (${classes})`
+    );
+  }
+
+  // Verify ancestor wrappers around <Canvas> and <SpatialTunnel> do not trap stacking below z-30
+  const containerMatch = sceneCanvas.match(
+    /<div[\s\S]*?ref=\{containerRef\}[\s\S]*?className=\{`([^`]+)`\}/
   );
-  const stickyZ = Number(stickyZMatch[1] ?? stickyZMatch[2]);
-  assert.ok(
-    stickyZ > canvasZ,
-    `SpatialTunnel sticky wrapper z-${stickyZ} must be greater than SceneCanvas Canvas z-${canvasZ}`
+  assert.ok(containerMatch, "SceneCanvas must render containerRef wrapper");
+  assertNoTrappingStackingContext(containerMatch[1], "SceneCanvas containerRef");
+
+  const topMatch = page.match(/<div\s+id="top"\s+className="([^"]+)"/);
+  assert.ok(topMatch, 'page.tsx must render <div id="top" className="...">');
+  assertNoTrappingStackingContext(topMatch[1], "page.tsx #top wrapper");
+
+  const mainMatch = page.match(/<main\s+className="([^"]+)"/);
+  assert.ok(mainMatch, 'page.tsx must render <main className="...">');
+  assertNoTrappingStackingContext(mainMatch[1], "page.tsx <main> wrapper");
+
+  const tunnelSectionMatch = tunnel.match(
+    /<section\s+ref=\{sectionRef\}[\s\S]*?className=\{`([\s\S]*?)`\}/
   );
-  assert.equal(
-    /\bbg-\[#0c0e14\]/.test(stickyClasses),
-    false,
-    "SpatialTunnel sticky wrapper must stay transparent so SceneCanvas WebGL renders behind HUD"
-  );
+  assert.ok(tunnelSectionMatch, "SpatialTunnel must render <section ref={sectionRef}>");
+  assertNoTrappingStackingContext(tunnelSectionMatch[1], "SpatialTunnel <section>");
+
+  const layout = fs.readFileSync(path.join(root, "src/app/layout.tsx"), "utf8");
+  assert.match(layout, /<SceneCanvas>\{children\}<\/SceneCanvas>/);
+  assert.match(page, /<SpatialTunnel\s*\/>/);
 });
 
 test("ScopeAccordion renders light-surface hairline accordion with aria-expanded and cobalt rotation indicator", () => {
