@@ -26,7 +26,7 @@ import {
 
 const MODEL_PATH = "/linux-char.glb";
 const TARGET_MODEL_SIZE = 3.85;
-const CLUSTER_OFFSET_X = 0.05;
+const CLUSTER_OFFSET_X = 0;
 
 const FLUID_VERTEX_SHADER = /* glsl */ `
   varying vec2 vUv;

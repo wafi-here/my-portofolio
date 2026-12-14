@@ -38,18 +38,19 @@ export function HeroFrame({
             <span>Systems · Web3 · Full-Stack</span>
             <span className="hidden items-center gap-2 sm:inline-flex">
               <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#1a2ffb]" />
-              Cimahi — ID
             </span>
           </div>
 
-          {/* Center Stage: Giant Editorial Headline + Interactive 3D Cluster */}
-          <div className="relative my-4 grid flex-1 grid-cols-1 items-center">
-            <div className="pointer-events-none relative z-10 space-y-4">
+          {/* Center Stage: Giant Editorial Headline + Dedicated 3D Stage (no overlap) */}
+          <div className="relative my-4 grid flex-1 grid-cols-1 items-center gap-6 md:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)] md:gap-8">
+            <div className="pointer-events-none relative z-10 min-w-0 space-y-4">
               <h1
-                className="max-w-[10ch] font-bold leading-[0.92] tracking-[-0.045em] text-[#0e1015]"
-                style={{ fontSize: "clamp(3.25rem, 10vw, 8.75rem)" }}
+                className="font-bold leading-[0.94] tracking-[-0.045em] text-[#0e1015]"
+                style={{ fontSize: "clamp(3rem, 7.6vw, 6.75rem)" }}
               >
-                Wafi Annafis
+                Wafi
+                <br />
+                Annafis
               </h1>
             </div>
 
@@ -57,7 +58,7 @@ export function HeroFrame({
               aria-label="Interactive 3D Linux Tux character"
               data-cursor="drag"
               data-cursor-label="DRAG"
-              className="absolute inset-0 z-20 md:left-[36%]"
+              className="relative z-20 h-[260px] w-full sm:h-[320px] md:h-full md:min-h-[340px]"
             >
               <HeroPhysics />
             </div>
