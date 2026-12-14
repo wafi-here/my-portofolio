@@ -1,0 +1,13 @@
+export const metadata = {
+  title: "Zero-Cost Developer Portfolio",
+  summary: "Next.js 16 portfolio combining cached GitHub GraphQL stats with local MDX case studies.",
+  date: "2026-12-14",
+  stack: ["Next.js", "TypeScript", "Tailwind CSS", "GraphQL"],
+  repoUrl: "https://github.com/wafi-here/my-portfolio",
+};
+
+# Zero-Cost Developer Portfolio
+
+## Problem & Architecture
+
+Fetching GitHub repositories directly from the browser exposes API tokens and triggers rate limits. By moving GraphQL queries into a server-cached helper, pages render statically while refreshing repository stats every 6 hours.
