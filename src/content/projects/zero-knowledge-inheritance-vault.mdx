@@ -1,0 +1,36 @@
+export const metadata = {
+  title: "Zero-Knowledge Digital Inheritance Vault (Private Architecture)",
+  summary:
+    "Anonymized architecture case study of a client-encrypted digital inheritance platform combining Shamir's Secret Sharing, Temporal.io Dead Man's Switch workflows, and Base L2 smart contracts.",
+  date: "2026-04-05",
+  stack: [
+    "Next.js 15",
+    "NestJS",
+    "Go",
+    "Temporal.io",
+    "Solidity / Foundry",
+    "Base L2",
+    "OpenTofu",
+    "Cloudflare R2",
+  ],
+  repoUrl: "",
+};
+
+# Zero-Knowledge Digital Inheritance Vault
+
+> **Note:** This case study summarizes an anonymized private repository to share the system architecture and security design without exposing proprietary implementation details.
+
+## Problem & Architecture
+
+Digital asset inheritance faces a core paradox: storing plaintext secrets on a centralized server creates a single point of compromise, while purely self-custodied keys are permanently lost if an owner becomes incapacitated. This platform solves both halves through a **zero-knowledge monorepo** spanning a **Next.js 15** frontend, a **NestJS 11 (Fastify)** API with Better Auth passkeys, a **Go + Temporal.io** durable workflow worker, and **Foundry** smart contracts on **Base L2**.
+
+## Key Engineering Highlights
+
+- **Client-Side Cryptography & Threshold Sharing:** Master keys are derived strictly in the browser via **Argon2id** (`64MB` RAM, 3s) to encrypt vault payloads with **AES-256-GCM** (`@noble/ciphers`) before uploading ciphertext blobs to **Cloudflare R2**. The master key is then split using **Shamir's Secret Sharing (`k=3, n=5`)** across the user's device, the encrypted server database, two guardians, and an offline cold backup—ensuring a full server breach yields only 1 of 3 required shares and zero plaintext exposure.
+- **Durable Dead Man's Switch Engine:** Rather than fragile cron jobs or Redis TTLs, missed user check-ins are orchestrated by **Temporal.io** workflows in Go. Before escalating, a circuit breaker checks **Cloudflare Radar** to pause countdowns during regional internet outages, then sequences multi-channel warnings (Email, WhatsApp, SMS) and a final cancelable pulse check prior to releasing the server's share.
+- **GitOps Infrastructure:** Cloud resources across Cloudflare, Neon Postgres, Upstash Redis, and Kubernetes are defined declaratively in **OpenTofu**, paired with GitHub Actions canary rollouts.
+
+## Trade-Offs & Lessons Learned
+
+- Offloading long-running check-in timers to Temporal.io eliminates state drift across server restarts and deployments, justifying the operational footprint of a dedicated Go worker.
+- Performing all key derivation and encryption inside a shared `@repo/crypto` client package keeps the API layer strictly blind to user secrets by design.

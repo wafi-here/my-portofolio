@@ -1,0 +1,35 @@
+export const metadata = {
+  title: "Nusantara Pulse — Weather, Shalat & Telegram Alert Platform",
+  summary:
+    "Zero-API-key Indonesian weather and Kemenag RI Shalat schedule dashboard paired with a serverless Telegram bot and Upstash Redis scheduled storm alerts.",
+  date: "2026-11-20",
+  stack: [
+    "JavaScript",
+    "Tailwind CSS",
+    "Chart.js",
+    "Vercel Serverless",
+    "Netlify Functions",
+    "Upstash Redis",
+    "Telegram Bot API",
+  ],
+  repoUrl: "https://github.com/wafi-here/fdi-call",
+};
+
+# Nusantara Pulse — Weather, Shalat & Telegram Alert Platform
+
+## Problem & Architecture
+
+Building localized Indonesian utility apps often stalls behind paid weather keys or complex server hosting. **Nusantara Pulse** combines a single-file web dashboard (`index.html`) with dual-provider serverless backends (`api/` for Vercel and `netlify/functions/` for Netlify) so the entire platform runs at $0 infrastructure cost.
+
+The frontend aggregates three keyless public data sources—**Open-Meteo** (hourly/7-day forecasts and geocoding in `Asia/Jakarta`), **Aladhan API** (Kemenag RI `method=20` prayer times with Hijri calendar), and **API Wilayah Indonesia** (cascading Province, Regency/City, and Subdistrict selectors)—while auto-detecting the active host to route requests to either Vercel or Netlify endpoints.
+
+## Key Engineering Highlights
+
+- **Interactive Telegram Bot Webhook:** Supports `/start`, `/setlocation` (`/lokasi`), GPS location pins, `/weather`, `/shalat`, `/status`, and inline keyboards backed by **Upstash Redis** REST persistence.
+- **Automated Storm Alert Cron (`api/cron-weather.js`):** Evaluates subscribed locations against rain, drizzle, and thunderstorm WMO codes (`51–55`, `61–65`, `80–82`, `95–99`) or precipitation probability at or above `65%` over the next 6 hours, secured with an optional `CRON_SECRET` bearer check.
+- **Client Watchlist & Visualizations:** Renders live next-Shalat countdowns, Chart.js hourly temperature trends, and multi-location watchlists persisted in `localStorage` with one-click batch bad-weather scanning.
+
+## Trade-Offs & Lessons Learned
+
+- Keeping the frontend build-free (HTML5, Tailwind CSS, Chart.js, Lucide Icons) eliminated bundling overhead and enabled instant drag-and-drop Netlify deploys alongside full Vercel Cron workflows.
+- Storing Telegram subscriber state in serverless Upstash Redis avoided provisioning a dedicated relational database for lightweight key-value lookups.

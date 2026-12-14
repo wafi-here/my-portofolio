@@ -1,0 +1,39 @@
+export const metadata = {
+  title: "Offline Edge-AI Clinical Screening App (Private Architecture)",
+  summary:
+    "Anonymized Android MVP built with Kotlin 2.0, Jetpack Compose, CameraX, and TensorFlow Lite to run 100% offline skin condition and malnutrition screening on entry-level phones.",
+  date: "2026-05-04",
+  stack: [
+    "Kotlin 2.0",
+    "Jetpack Compose",
+    "CameraX",
+    "TensorFlow Lite",
+    "Room (SQLite)",
+    "Android MVVM",
+  ],
+  repoUrl: "",
+};
+
+# Offline Edge-AI Clinical Screening App
+
+> **Note:** This case study summarizes an anonymized private competition MVP built for early field screening—not medical diagnosis—in underserved regions.
+
+## Problem & Architecture
+
+Community health workers in remote Indonesian 3T regions (*Tertinggal, Terdepan, Terluar*) often operate without reliable cellular connectivity or specialist dermatology access, using entry-level Android handsets. To meet those field constraints, the application was engineered as a **100% offline Edge AI Android app** targeting Android 7.0 (API 24) through Android 15 (API 35).
+
+The codebase follows strict **MVVM Clean Architecture**:
+- **UI Layer:** Jetpack Compose + Material 3 (`Home`, `Camera`, `Result`, and `History` screens) with haptic feedback for field use.
+- **Domain Layer:** `ClassifySkinUseCase` paired with an `ImageQualityChecker` gate.
+- **Data Layer:** `TFLiteClassifier` behind a `SkinClassifier` interface (with a `MockClassifier` fallback when the `.tflite` asset is absent) and a local **Room 2.6** SQLite database for offline screening history.
+
+## Key Engineering Highlights
+
+- **On-Device Inference (`TensorFlow Lite 2.16`):** Runs 3-class screening (`Normal`, `Malnutrition`, `Skin Disease`) locally from CameraX captures or gallery uploads with zero cloud latency or data cost.
+- **Pre-Inference Quality Guardrails:** Validates brightness and blur before running the model so poor lighting in field environments does not produce misleading confidence scores.
+- **Responsible UX & Fallbacks:** Pairs risk-level recommendations with mandatory medical disclaimers emphasizing specialist follow-up, and decouples model execution behind a clean interface so UI and database workflows remain testable without bundled model weights.
+
+## Trade-Offs & Lessons Learned
+
+- Supporting `minSdk 24` alongside modern Jetpack Compose and CameraX required keeping the ML pipeline lightweight on CPU threads rather than assuming flagship NPU acceleration.
+- Abstracting the TensorFlow Lite interpreter behind a repository/interface boundary accelerated parallel UI iteration while model training and quantization were still in progress.

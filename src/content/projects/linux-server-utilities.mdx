@@ -1,0 +1,36 @@
+export const metadata = {
+  title: "Linux Server Utilities — Ubuntu Infrastructure Provisioning Suite",
+  summary:
+    "Modular Bash automation toolkit for provisioning Netplan, BIND9 DNS, ISC-DHCP/Chrony with rollback traps, Apache/SFTP chroot jails, MariaDB, and Samba on Ubuntu Server.",
+  date: "2026-10-15",
+  stack: [
+    "Bash",
+    "Ubuntu Server",
+    "Python",
+    "Netplan",
+    "BIND9",
+    "DHCP / Chrony",
+    "MariaDB",
+    "Samba / SFTP",
+  ],
+  repoUrl: "https://github.com/wafi-here/linux-server-utilities",
+};
+
+# Linux Server Utilities — Ubuntu Infrastructure Provisioning Suite
+
+## Problem & Architecture
+
+Manually configuring core Linux infrastructure services across fresh Ubuntu Server VMs is repetitive and error-prone, especially when misconfigured network YAML or firewall rules can break remote access. **Linux Server Utilities** consolidates seven core server roles into repeatable interactive and CLI-flag Bash scripts.
+
+Each script encapsulates package installation, config generation, UFW firewall rules, service validation, and pre-change configuration backups.
+
+## Key Engineering Highlights
+
+- **Safe Network & Time Provisioning:** `configure-netplan.sh` generates properly indented Netplan v2 YAML via `python3-yaml` and applies changes through `netplan try --timeout 10` for automatic revert safety. `setup-dhcp-ntp.sh` implements `trap rollback ERR` to restore backed-up `dhcpd.conf` and `chrony.conf` files automatically if any step fails, using managed comment blocks to stay idempotent.
+- **Authoritative DNS Automation (`setup-dns.sh`):** Generates BIND9 forward and reverse zones, integrates domain routing with `systemd-resolved` via `resolvectl`, validates syntax with `named-checkconf` and `named-checkzone`, and runs live `dig` / `nslookup` verification.
+- **Chrooted File & Database Services:** Includes isolated `vsftpd` and OpenSSH `internal-sftp` (`ftpaccess` group) provisioning, Samba (`smbd`) share setup, and a `mysql-mariadb-setup.sh` CLI wrapper for remote MariaDB setup plus quick database, table, and user administration.
+
+## Trade-Offs & Lessons Learned
+
+- Enforcing automated config backups and explicit warnings around `ufw --force enable` prevents accidental SSH lockouts during remote provisioning.
+- Separating interactive prompts (for network/DNS setup) from deterministic CLI flags (for Apache, MariaDB, and Samba) lets operators run scripts both interactively in labs and headlessly in provisioning flows.

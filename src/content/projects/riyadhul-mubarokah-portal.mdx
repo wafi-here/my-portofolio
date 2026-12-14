@@ -1,0 +1,42 @@
+export const metadata = {
+  title: "Pondok Pesantren Riyadhul Mubarokah — Headless Institutional Portal",
+  summary:
+    "Headless Next.js 15 and Tailwind CSS v4 institutional portal pairing a custom editorial glassmorphism design system with a category-driven WordPress CMS workflow.",
+  date: "2026-04-26",
+  stack: [
+    "Next.js 15",
+    "React 19",
+    "TypeScript",
+    "Tailwind CSS v4",
+    "Framer Motion",
+    "Headless WordPress",
+  ],
+  repoUrl: "",
+};
+
+# Pondok Pesantren Riyadhul Mubarokah — Official Portal
+
+> **Note:** This repository is private. The case study below documents the portal's frontend architecture, design system, and headless content workflow.
+
+## Problem & Architecture
+
+Traditional institutional websites often lock staff into slow, monolithic themes or require developer intervention for routine updates. To give Pondok Pesantren Riyadhul Mubarokah a modern editorial presence without complicating day-to-day publishing, the portal was built with a **Headless Next.js 15 (App Router)** and **React 19** frontend styled via **Tailwind CSS v4** global design tokens and animated with **Framer Motion**.
+
+Dynamic institutional content is authored in WordPress and routed automatically by category slug, while core reference records—such as staff profiles, achievements, news archives, and facilities—are consolidated under `src/data/` (`staf.json`, `prestasi.json`, `berita.json`, and `perangkat.json`) for predictable builds and maintenance.
+
+## Key Engineering Highlights
+
+- **Mubarokah Deep Ocean Design System:** Built an editorial glassmorphism visual language anchored by custom tokens—Deep Ocean Teal (`#004b66`), Deep Navy (`#002d44`), and Gold (`#c9a84c`)—paired with **Playfair Display** serif headings, **Plus Jakarta Sans** body typography, and staggered Framer Motion transitions.
+- **Five Institutional Portal Modules:**
+  - `/direktori-staf` — Digital directory for Asatidz and administrative staff.
+  - `/kesiswaan` & `/kesantrian` — Wall of Fame showcasing student achievements and extracurricular milestones.
+  - `/layanan-ppid` — Public information transparency archive organizing downloadable institutional documents and PDFs.
+  - `/tugas-siswa` — Unified assignment dashboard for students.
+  - `/berita` — Editorial news feed covering pesantren announcements and activities.
+- **Zero-Code Content Publishing via WordPress Slugs:** Non-technical administrators publish directly from WordPress by tagging posts with strict category slugs (`berita` for news cards with 16:9 featured images, `layanan-ppid` for public archive tables, and `kesantrian` for Wall of Fame cards mapped from title, content, and excerpt fields).
+- **Structured Engineering Governance:** Tracked architectural decisions and workflows inside `.agents/` using an Orchestration Ledger and Architecture Decision Records (ADRs).
+
+## Trade-Offs & Lessons Learned
+
+- Mapping distinct portal sections (`berita`, `layanan-ppid`, `kesantrian`) to standard WordPress post categories eliminated custom CMS plugin maintenance and lowered the learning curve for non-technical staff.
+- Consolidating static institutional datasets into typed JSON files under `src/data/` kept builds stable and maintainable alongside dynamic WordPress content.

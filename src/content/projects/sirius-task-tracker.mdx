@@ -1,0 +1,36 @@
+export const metadata = {
+  title: "Sirius — Local-First Desktop Task & Blocker Tracker",
+  summary:
+    "Cross-platform Tauri v2, Rust, React, and SQLite desktop application for tracking team workloads, persistent blockers, and follow-up schedules without cloud lock-in.",
+  date: "2026-12-06",
+  stack: [
+    "Tauri v2",
+    "Rust",
+    "React",
+    "TypeScript",
+    "Tailwind CSS v4",
+    "SQLite",
+    "GitHub Actions",
+  ],
+  repoUrl: "https://github.com/wafi-here/Sirius-Employee-Task-Tracker",
+};
+
+# Sirius — Local-First Desktop Task & Blocker Tracker
+
+## Problem & Architecture
+
+Most team task trackers require hosted accounts, recurring SaaS subscriptions, and constant internet connectivity even for small operational teams. **Sirius** was built as a fast, local-first desktop app using **Tauri v2** (Rust Edition 2024 backend) paired with a **React + TypeScript + Tailwind CSS v4** frontend.
+
+All application state lives locally in `sqlite:tasks.db` via `@tauri-apps/plugin-sql`, initialized by versioned SQLx startup migrations inside `src-tauri/src/lib.rs` (`create_employee_tasks` and `add_description_and_kanban_statuses`).
+
+## Key Engineering Highlights
+
+- **Non-Destructive Blocker Tracking:** Tasks move across a three-stage Kanban board (`Requested`, `Processed`, `Reviewed`) via desktop drag-and-drop or modal controls. Attaching a `stuck_note` flags a task in place without removing it from its workflow column, while preserving the original `stuck_since` timestamp across edits.
+- **Keyboard-First Productivity:** Supports `Ctrl+K` / `Cmd+K` instant search across titles, people, and blocker notes, `Ctrl+N` / `Cmd+N` task creation, and filter cycling (`all`, `stuck`, `due`).
+- **Operational Analytics & Maintenance:** Surfaces oldest blockers, due follow-ups, and per-person stage breakdowns, alongside JSON snapshot export and safe workspace cleanup that preserves `_sqlx_migrations`.
+- **Automated Multi-OS Distribution:** Includes a GitHub Actions workflow compiling `.deb` (Linux), `.exe` (Windows), and `.dmg` (macOS) installers, with documented support for Android `.apk` builds.
+
+## Trade-Offs & Lessons Learned
+
+- Because SQLite leaves `PRAGMA foreign_keys` disabled by default, employee deletion explicitly cleans up associated task rows in `src/lib/tasks.ts`.
+- HTML5 drag-and-drop does not fire consistently inside Android WebView, so an accessible column selector was paired directly inside `TaskModal.tsx` to preserve cross-platform usability.

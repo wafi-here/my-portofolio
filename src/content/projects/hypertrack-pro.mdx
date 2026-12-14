@@ -1,0 +1,37 @@
+export const metadata = {
+  title: "HyperTrack Pro — Hyperliquid Smart Money Radar & Copy Engine",
+  summary:
+    "Real-time Hyperliquid L1 intelligence terminal streaming Top 50 leaderboard traders across 5 parallel WebSockets with a multi-rule noise filter and Python copy-trading daemon.",
+  date: "2026-10-27",
+  stack: [
+    "JavaScript",
+    "WebSockets",
+    "Service Workers",
+    "Web Audio API",
+    "Python",
+    "Hyperliquid L1",
+  ],
+  repoUrl: "https://github.com/wafi-here/hyperliquid-tracker",
+};
+
+# HyperTrack Pro — Hyperliquid Smart Money Radar & Copy Engine
+
+## Problem & Architecture
+
+Raw on-chain perpetual DEX feeds are overwhelmingly noisy—dominated by micro-scalps, dust fills, and delta-neutral funding hedges. **HyperTrack Pro** pairs a zero-build browser intelligence terminal with a companion Python execution daemon (`copy_bot.py`) to isolate high-conviction positioning across Hyperliquid's Top 50 leaderboard.
+
+Every 60 seconds, the system polls Hyperliquid's Mainnet leaderboard to detect rank reshuffles and dynamically updates **5 parallel WebSocket connections** (10 traders per socket) to stream live fills without hitting single-socket bottlenecks.
+
+## Key Engineering Highlights
+
+- **3-Rule OR Noise Filter Engine:** Suppresses low-signal order flow and surfaces trades meeting at least one high-conviction threshold:
+  - **Macro Consensus:** At least `27` Top 50 traders entering the same coin and direction within a 60–120 minute rolling window.
+  - **Flash Momentum:** At least `8` Top 50 traders entering the same direction within a 15–30 minute window.
+  - **Whale Execution:** Notional size of at least `$50,000` USD representing at least `5%` of account equity, excluding sub-3-minute scalps and delta-neutral hedges.
+- **Background Alerting Without External Assets:** Registers a browser **Service Worker** (`sw.js`) for minimized-tab notifications and synthesizes dual-tone alert chimes directly via the **Web Audio API**.
+- **Paper & Live Copy-Trading Daemon (`copy_bot.py`):** Runs the same Top 50 WebSocket stream and noise filter in Python with proportional sizing, leverage caps, dry-run simulation, and optional Agent Wallet L1 execution.
+
+## Trade-Offs & Lessons Learned
+
+- Partitioning subscriptions across 5 sockets keeps event-loop parsing responsive during volatile market spikes when dozens of top accounts fill simultaneously.
+- Separating Agent Wallet trading keys from master custody wallets allows automated execution testing without exposing deposit or withdrawal permissions.
