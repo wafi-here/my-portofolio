@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
+export type FallbackVisualKind = "terminal" | "edge-ai" | "architecture";
+
 export interface ProjectMeta {
   slug: string;
   title: string;
@@ -8,6 +10,10 @@ export interface ProjectMeta {
   date: string;
   stack: string[];
   repoUrl?: string;
+  video?: string;
+  reelClips?: string[];
+  category?: string;
+  fallbackVisual?: FallbackVisualKind;
 }
 
 const PROJECTS_DIR = path.join(process.cwd(), "src/content/projects");

@@ -1,0 +1,37 @@
+export const metadata = {
+  title: "Evaluasi Siswa — Academic Analytics & Auth System",
+  summary:
+    "PHP & MySQL academic analytics dashboard featuring encrypted HTTP-only cookie authentication, Mean vs. Median outlier detection, AI-assisted JSON import, and configurable graduation criteria.",
+  date: "2026-09-10",
+  stack: [
+    "PHP",
+    "MySQL",
+    "JavaScript",
+    "Chart.js",
+    "HTTP-Only Auth",
+    "JSON Import",
+  ],
+  repoUrl: "https://github.com/wafi-here/web-database-auth",
+  video: "/web-database-auth.mp4",
+  category: "PHP • MySQL • Analytics",
+};
+
+# Evaluasi Siswa — Academic Analytics & Auth System
+
+## Problem & Architecture
+
+Managing student grade cohorts in spreadsheets makes it difficult to enforce role-scoped authentication, track skewed averages, or audit threshold changes across semesters. **Evaluasi Siswa** pairs a procedural **PHP** & **MySQL** backend with a responsive **JavaScript + Chart.js** dashboard for secure, classroom-ready academic evaluation.
+
+Authentication isolates session credentials inside encrypted **HTTP-only cookies** across dedicated login and registration flows, gating access to student score CRUD operations and configuration panels.
+
+## Key Engineering Highlights
+
+- **Encrypted HTTP-Only Cookie Auth:** Handles user registration and sign-in with server-verified encrypted HTTP-only cookies so session state is inaccessible to client-side scripts while supporting seamless page reloads.
+- **Full `nilai_siswa` CRUD & Batch JSON Import:** Provides inline create, edit, and delete operations over the `nilai_siswa` MySQL table alongside an **AI-assisted JSON import** pipeline for bulk-ingesting structured grade sheets.
+- **Mean vs. Median Outlier Engine:** Computes class mean, median, and distribution skew in real time to flag outlier scores that distort cohort averages, visualized through interactive **Chart.js** histograms and summaries.
+- **Configurable Graduation Criteria:** Lets instructors tune minimum passing thresholds (`KKM` / graduation cutoffs) dynamically and immediately recalculate pass/remedial classifications across the cohort.
+
+## Trade-Offs & Lessons Learned
+
+- Surfacing both Mean and Median side-by-side prevented extreme high or low outliers from misrepresenting overall cohort readiness during grading reviews.
+- Supporting structured JSON import alongside manual `nilai_siswa` forms kept data entry fast for large cohorts without locking instructors into rigid CSV column templates.

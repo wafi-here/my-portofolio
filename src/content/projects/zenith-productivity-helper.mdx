@@ -1,0 +1,34 @@
+export const metadata = {
+  title: "Zenith — Peak Productivity & Life Demand Planner",
+  summary:
+    "Personal execution workspace organizing Creative, Experiential, and Attitudinal life demands with Rule-of-3 prioritization, time-blocking, Focus Mode, BrainDump, and weekly reviews.",
+  date: "2026-11-02",
+  stack: [
+    "TypeScript",
+    "React",
+    "Tailwind CSS",
+    "Local Storage",
+    "Focus Timer",
+  ],
+  repoUrl: "https://github.com/wafi-here/productivity-helper-app",
+  video: "/zenith-productivity-helper.mp4",
+  category: "TypeScript • React • Productivity",
+};
+
+# Zenith — Peak Productivity & Life Demand Planner
+
+## Problem & Architecture
+
+Conventional to-do lists treat every task as equally urgent, leading to bloated backlogs and fragmented attention. **Zenith** models daily planning around **Creative**, **Experiential**, and **Attitudinal** life demands inside a zero-backend **TypeScript + React + Tailwind CSS** workspace backed by deterministic `localStorage` persistence.
+
+## Key Engineering Highlights
+
+- **Life Demand Quadrants & Rule of 3:** Categorizes commitments across Creative, Experiential, and Attitudinal dimensions while constraining each day to **three primary Rule-of-3 outcomes** so execution stays deliberate.
+- **Time-Blocking & Focus Mode:** Pairs structured daily time blocks with a distraction-free **Focus Mode** and integrated countdown timer bound directly to the active priority block.
+- **Frictionless BrainDump Capture:** Captures unscheduled thoughts and stray obligations in a dedicated **BrainDump** inbox that can be triaged into time blocks or deferred without cluttering the current day's plan.
+- **History & Weekly Review:** Archives completed Rule-of-3 streaks, focus sessions, and reflection notes so users can audit weekly capacity and recalibrate demand balance over time.
+
+## Trade-Offs & Lessons Learned
+
+- Enforcing a strict Rule-of-3 cap on primary daily targets eliminated the false productivity of over-stuffed task lists and improved end-of-day completion consistency.
+- Persisting state directly in browser `localStorage` delivered instant startup and complete offline reliability without requiring account onboarding.
