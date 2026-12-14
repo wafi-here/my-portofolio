@@ -18,3 +18,17 @@ test("Preloader progresses independently of Drei useProgress blocking", () => {
   const preloader = fs.readFileSync(preloaderPath, "utf8");
   assert.equal(/useProgress/.test(preloader), false, "Preloader must not block on Drei useProgress");
 });
+
+test("SceneCanvas gates Canvas mount on ready && webglSupported instead of pre-detection mounted state", () => {
+  const content = fs.readFileSync(sceneCanvasPath, "utf8");
+  assert.match(
+    content,
+    /ready\s*&&\s*webglSupported/,
+    "SceneCanvas must gate <Canvas> on ready && webglSupported"
+  );
+  assert.equal(
+    /mounted\s*&&\s*webglSupported/.test(content),
+    false,
+    "SceneCanvas must not mount <Canvas> before WebGL detection completes"
+  );
+});

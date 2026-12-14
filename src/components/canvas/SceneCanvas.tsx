@@ -27,6 +27,27 @@ const SceneContext = createContext<SceneContextValue>({
 
 const emptySubscribe = () => () => {};
 
+let cachedWebglSupported: boolean | null = null;
+
+function getWebglSupportedSnapshot() {
+  if (cachedWebglSupported !== null) return cachedWebglSupported;
+  try {
+    const testCanvas = document.createElement("canvas");
+    const gl =
+      testCanvas.getContext("webgl2") ||
+      testCanvas.getContext("webgl") ||
+      testCanvas.getContext("experimental-webgl");
+    cachedWebglSupported = Boolean(gl);
+  } catch {
+    cachedWebglSupported = false;
+  }
+  return cachedWebglSupported;
+}
+
+function getWebglSupportedServerSnapshot() {
+  return true;
+}
+
 function subscribeReducedMotion(callback: () => void) {
   const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
   mq.addEventListener("change", callback);
@@ -61,35 +82,20 @@ interface SceneCanvasProps {
  */
 export function SceneCanvas({ children, className = "" }: SceneCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const mounted = useSyncExternalStore(
-    emptySubscribe,
-    () => true,
-    () => false
-  );
   const reducedMotion = useSyncExternalStore(
     subscribeReducedMotion,
     getReducedMotionSnapshot,
     getReducedMotionServerSnapshot
   );
-  const [webglSupported, setWebglSupported] = useState(true);
+  const webglSupported = useSyncExternalStore(
+    emptySubscribe,
+    getWebglSupportedSnapshot,
+    getWebglSupportedServerSnapshot
+  );
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    // Feature-detect WebGL2 / WebGL1
-    let supported = true;
-    try {
-      const testCanvas = document.createElement("canvas");
-      const gl =
-        testCanvas.getContext("webgl2") ||
-        testCanvas.getContext("webgl") ||
-        testCanvas.getContext("experimental-webgl");
-      if (!gl) supported = false;
-    } catch {
-      supported = false;
-    }
-
     const rafId = window.requestAnimationFrame(() => {
-      if (!supported) setWebglSupported(false);
       setReady(true);
     });
 
@@ -106,7 +112,7 @@ export function SceneCanvas({ children, className = "" }: SceneCanvasProps) {
         {children}
 
         {/* Single shared fixed WebGL layer */}
-        {mounted && webglSupported && (
+        {ready && webglSupported && (
           <div
             className="pointer-events-none fixed inset-0 z-20"
             aria-hidden="true"
