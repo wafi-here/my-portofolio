@@ -3,6 +3,7 @@ import { Space_Grotesk, JetBrains_Mono } from "next/font/google";
 import { SceneCanvas } from "@/components/canvas/SceneCanvas";
 import { SmoothScroll } from "@/components/dom/SmoothScroll";
 import { Preloader } from "@/components/dom/Preloader";
+import { MagneticCursor } from "@/components/dom/MagneticCursor";
 import "./globals.css";
 
 const spaceGrotesk = Space_Grotesk({
@@ -34,6 +35,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col bg-background text-foreground">
         <div className="noise-overlay" aria-hidden="true" />
         <Preloader />
+        <MagneticCursor />
         <SmoothScroll>
           <SceneCanvas>{children}</SceneCanvas>
         </SmoothScroll>

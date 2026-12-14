@@ -1,9 +1,16 @@
 "use client";
 
-import React, { Suspense, useCallback, useMemo, useRef } from "react";
+import React, {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
-import { Environment, Lightformer, PerspectiveCamera } from "@react-three/drei";
+import { PerspectiveCamera } from "@react-three/drei";
 import {
   BallCollider,
   CuboidCollider,
@@ -11,7 +18,11 @@ import {
   RigidBody,
   type RapierRigidBody,
 } from "@react-three/rapier";
-import { SceneView, useScenePreferences } from "./SceneCanvas";
+import {
+  SceneView,
+  SharedStudioLights,
+  useScenePreferences,
+} from "./SceneCanvas";
 
 type MaterialVariant = "cobalt" | "ceramic" | "obsidian" | "steel";
 
@@ -53,6 +64,225 @@ const CAP_OFFSETS: [number, number, number][] = [
   [0, 0, 0.95],
   [0, 0, -0.95],
 ];
+
+const FLUID_VERTEX_SHADER = /* glsl */ `
+  varying vec2 vUv;
+
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const FLUID_FRAGMENT_SHADER = /* glsl */ `
+  uniform float uTime;
+  uniform vec2 uPointer;
+  uniform vec2 uVelocity;
+  uniform float uAspect;
+
+  varying vec2 vUv;
+
+  void main() {
+    vec2 aspect = vec2(uAspect, 1.0);
+    vec2 diff = (vUv - uPointer) * aspect;
+    float dist = length(diff);
+
+    float speed = clamp(length(uVelocity), 0.0, 2.2);
+    vec2 flowUv = vUv + uVelocity * 0.035 * exp(-dist * 2.8);
+
+    float ambientWave =
+      sin(flowUv.x * 6.0 + uTime * 0.45) *
+      cos(flowUv.y * 5.0 - uTime * 0.35);
+
+    float ripple = sin(dist * 24.0 - uTime * 3.2) * exp(-dist * 4.4);
+    float cursorGlow = exp(-dist * 3.1) * (0.28 + speed * 0.52);
+
+    vec3 iceBase = vec3(0.957, 0.969, 0.984);
+    vec3 cobalt = vec3(0.102, 0.184, 0.984);
+    vec3 periwinkle = vec3(0.616, 0.706, 1.0);
+    vec3 cyanIridescent = vec3(0.42, 0.86, 0.98);
+
+    float iridescence = 0.5 + 0.5 * sin(dist * 10.0 - uTime * 1.4 + ambientWave * 1.8);
+    vec3 tint = mix(periwinkle, cobalt, clamp(cursorGlow * 1.15, 0.0, 1.0));
+    tint = mix(tint, cyanIridescent, iridescence * 0.35 * clamp(speed + 0.2, 0.0, 1.0));
+
+    float field = clamp(
+      cursorGlow * 0.34 +
+        abs(ripple) * (0.04 + speed * 0.11) +
+        max(0.0, ambientWave) * 0.045,
+      0.0,
+      0.42
+    );
+
+    vec3 color = mix(iceBase, tint, clamp(cursorGlow * 0.85 + 0.25, 0.0, 1.0));
+    gl_FragColor = vec4(color, field);
+  }
+`;
+
+interface CrossMeshGroupProps {
+  scale: number;
+  barGeometry: THREE.CylinderGeometry;
+  capGeometry: THREE.SphereGeometry;
+  material: THREE.MeshPhysicalMaterial;
+}
+
+function CrossMeshGroup({
+  scale,
+  barGeometry,
+  capGeometry,
+  material,
+}: CrossMeshGroupProps) {
+  return (
+    <group scale={scale}>
+      {BAR_AXES.map((rot, idx) => (
+        <mesh
+          key={`bar-${idx}`}
+          geometry={barGeometry}
+          material={material}
+          rotation={rot}
+          castShadow
+          receiveShadow
+        />
+      ))}
+      {CAP_OFFSETS.map((pos, idx) => (
+        <mesh
+          key={`cap-${idx}`}
+          geometry={capGeometry}
+          material={material}
+          position={pos}
+          castShadow
+          receiveShadow
+        />
+      ))}
+    </group>
+  );
+}
+
+function FluidBackdropPlane({ reducedMotion }: { reducedMotion: boolean }) {
+  const materialRef = useRef<THREE.ShaderMaterial>(null);
+  const smoothPointer = useRef(new THREE.Vector2(0.55, 0.5));
+  const smoothVelocity = useRef(new THREE.Vector2(0, 0));
+  const lastTarget = useRef(new THREE.Vector2(0.55, 0.5));
+
+  const uniforms = useMemo(
+    () => ({
+      uTime: { value: 0 },
+      uPointer: { value: new THREE.Vector2(0.55, 0.5) },
+      uVelocity: { value: new THREE.Vector2(0, 0) },
+      uAspect: { value: 1.55 },
+    }),
+    []
+  );
+
+  useFrame(({ pointer, size }, delta) => {
+    const mat = materialRef.current;
+    if (!mat) return;
+
+    const aspect = size.height > 0 ? size.width / size.height : 1.55;
+    mat.uniforms.uAspect.value = aspect;
+
+    if (reducedMotion) {
+      mat.uniforms.uVelocity.value.set(0, 0);
+      return;
+    }
+
+    const dt = Math.min(delta, 0.05);
+    const targetX = THREE.MathUtils.clamp(pointer.x * 0.5 + 0.5, 0, 1);
+    const targetY = THREE.MathUtils.clamp(pointer.y * 0.5 + 0.5, 0, 1);
+
+    const vx = dt > 0 ? (targetX - lastTarget.current.x) / dt : 0;
+    const vy = dt > 0 ? (targetY - lastTarget.current.y) / dt : 0;
+    lastTarget.current.set(targetX, targetY);
+
+    const lerpFactor = 1 - Math.exp(-dt * 8);
+    smoothPointer.current.x = THREE.MathUtils.lerp(
+      smoothPointer.current.x,
+      targetX,
+      lerpFactor
+    );
+    smoothPointer.current.y = THREE.MathUtils.lerp(
+      smoothPointer.current.y,
+      targetY,
+      lerpFactor
+    );
+
+    const velLerp = 1 - Math.exp(-dt * 6);
+    smoothVelocity.current.x = THREE.MathUtils.lerp(
+      smoothVelocity.current.x,
+      THREE.MathUtils.clamp(vx * 0.35, -2, 2),
+      velLerp
+    );
+    smoothVelocity.current.y = THREE.MathUtils.lerp(
+      smoothVelocity.current.y,
+      THREE.MathUtils.clamp(vy * 0.35, -2, 2),
+      velLerp
+    );
+
+    mat.uniforms.uTime.value += dt;
+    mat.uniforms.uPointer.value.copy(smoothPointer.current);
+    mat.uniforms.uVelocity.value.copy(smoothVelocity.current);
+  });
+
+  return (
+    <mesh position={[0, 0, -4.5]} renderOrder={-1}>
+      <planeGeometry args={[28, 18, 1, 1]} />
+      <shaderMaterial
+        ref={materialRef}
+        transparent
+        depthWrite={false}
+        uniforms={uniforms}
+        vertexShader={FLUID_VERTEX_SHADER}
+        fragmentShader={FLUID_FRAGMENT_SHADER}
+      />
+    </mesh>
+  );
+}
+
+interface StaticCrossClusterProps {
+  barGeometry: THREE.CylinderGeometry;
+  capGeometry: THREE.SphereGeometry;
+  materials: Record<MaterialVariant, THREE.MeshPhysicalMaterial>;
+  reducedMotion: boolean;
+}
+
+/**
+ * Lightweight immediate render shown before Rapier WASM finishes initializing
+ * (or permanently under prefers-reduced-motion) so startup never blocks.
+ */
+function StaticCrossCluster({
+  barGeometry,
+  capGeometry,
+  materials,
+  reducedMotion,
+}: StaticCrossClusterProps) {
+  const groupRef = useRef<THREE.Group>(null);
+
+  useFrame((state) => {
+    if (!groupRef.current || reducedMotion) return;
+    const t = state.clock.getElapsedTime();
+    groupRef.current.rotation.y = Math.sin(t * 0.25) * 0.08;
+    groupRef.current.position.y = Math.sin(t * 0.4) * 0.06;
+  });
+
+  return (
+    <group ref={groupRef} position={[0.2, 0, 0]}>
+      {CROSS_SPECS.map((spec) => (
+        <group
+          key={spec.id}
+          position={spec.position}
+          rotation={spec.rotation}
+        >
+          <CrossMeshGroup
+            scale={spec.scale}
+            barGeometry={barGeometry}
+            capGeometry={capGeometry}
+            material={materials[spec.variant]}
+          />
+        </group>
+      ))}
+    </group>
+  );
+}
 
 interface CrossBodyProps {
   spec: CrossNodeSpec;
@@ -110,28 +340,12 @@ function CrossBody({
       <CuboidCollider args={[0.32 * s, 0.98 * s, 0.32 * s]} />
       <CuboidCollider args={[0.32 * s, 0.32 * s, 0.98 * s]} />
 
-      <group scale={s}>
-        {BAR_AXES.map((rot, idx) => (
-          <mesh
-            key={`bar-${idx}`}
-            geometry={barGeometry}
-            material={material}
-            rotation={rot}
-            castShadow
-            receiveShadow
-          />
-        ))}
-        {CAP_OFFSETS.map((pos, idx) => (
-          <mesh
-            key={`cap-${idx}`}
-            geometry={capGeometry}
-            material={material}
-            position={pos}
-            castShadow
-            receiveShadow
-          />
-        ))}
-      </group>
+      <CrossMeshGroup
+        scale={s}
+        barGeometry={barGeometry}
+        capGeometry={capGeometry}
+        material={material}
+      />
     </RigidBody>
   );
 }
@@ -163,7 +377,36 @@ function PointerRepulsor({ reducedMotion }: { reducedMotion: boolean }) {
 
 export function HeroPhysicsScene() {
   const { reducedMotion } = useScenePreferences();
+  const [physicsReady, setPhysicsReady] = useState(false);
   const bodiesMap = useRef<Map<number, RapierRigidBody>>(new Map());
+
+  useEffect(() => {
+    if (reducedMotion) return;
+
+    let idleId: number | null = null;
+    let timerId: number | null = null;
+
+    const rafId = window.requestAnimationFrame(() => {
+      if (typeof window.requestIdleCallback === "function") {
+        idleId = window.requestIdleCallback(
+          () => setPhysicsReady(true),
+          { timeout: 180 }
+        );
+      } else {
+        timerId = window.setTimeout(() => setPhysicsReady(true), 60);
+      }
+    });
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      if (idleId !== null && typeof window.cancelIdleCallback === "function") {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+      }
+    };
+  }, [reducedMotion]);
 
   const registerBody = useCallback((id: number, body: RapierRigidBody | null) => {
     if (body) bodiesMap.current.set(id, body);
@@ -208,9 +451,17 @@ export function HeroPhysicsScene() {
     return { barGeometry: barGeo, capGeometry: capGeo, materials: mats };
   }, []);
 
+  useEffect(() => {
+    return () => {
+      barGeometry.dispose();
+      capGeometry.dispose();
+      Object.values(materials).forEach((mat) => mat.dispose());
+    };
+  }, [barGeometry, capGeometry, materials]);
+
   // Click anywhere in the hero stage to apply a radial scatter impulse
   const triggerScatter = useCallback(() => {
-    if (reducedMotion) return;
+    if (reducedMotion || !physicsReady) return;
     bodiesMap.current.forEach((body) => {
       const p = body.translation();
       const dir = new THREE.Vector3(p.x - 0.45, p.y, p.z).normalize();
@@ -224,48 +475,13 @@ export function HeroPhysicsScene() {
         true
       );
     });
-  }, [reducedMotion]);
+  }, [reducedMotion, physicsReady]);
 
   return (
     <>
       <PerspectiveCamera makeDefault position={[0, 0, 11]} fov={36} />
-      <ambientLight intensity={0.45} />
-      <directionalLight position={[6, 8, 9]} intensity={1.1} color="#ffffff" />
-      <directionalLight position={[-7, -4, 5]} intensity={0.75} color="#1a2ffb" />
-
-      {/* Studio softbox reflections for Lusion-style glossy ceramic & obsidian */}
-      <Environment resolution={256}>
-        <group rotation={[-Math.PI / 4, 0, 0]}>
-          <Lightformer
-            form="rect"
-            intensity={2.6}
-            position={[0, 6, 4]}
-            scale={[10, 4, 1]}
-            color="#ffffff"
-          />
-          <Lightformer
-            form="circle"
-            intensity={2.2}
-            position={[-6, -3, 5]}
-            scale={5}
-            color="#1a2ffb"
-          />
-          <Lightformer
-            form="rect"
-            intensity={1.5}
-            position={[7, 2, -4]}
-            scale={[8, 6, 1]}
-            color="#e4eaf3"
-          />
-          <Lightformer
-            form="ring"
-            intensity={1.2}
-            position={[0, -6, 2]}
-            scale={8}
-            color="#9db4ff"
-          />
-        </group>
-      </Environment>
+      <SharedStudioLights accentIntensity={0.85} />
+      <FluidBackdropPlane reducedMotion={reducedMotion} />
 
       {/* Invisible click plane to trigger scatter */}
       <mesh
@@ -277,22 +493,40 @@ export function HeroPhysicsScene() {
         <meshBasicMaterial />
       </mesh>
 
-      <Suspense fallback={null}>
-        <Physics gravity={[0, 0, 0]} timeStep="vary">
-          <PointerRepulsor reducedMotion={reducedMotion} />
-          {CROSS_SPECS.map((spec) => (
-            <CrossBody
-              key={spec.id}
-              spec={spec}
+      {physicsReady && !reducedMotion ? (
+        <Suspense
+          fallback={
+            <StaticCrossCluster
               barGeometry={barGeometry}
               capGeometry={capGeometry}
-              material={materials[spec.variant]}
+              materials={materials}
               reducedMotion={reducedMotion}
-              registerBody={registerBody}
             />
-          ))}
-        </Physics>
-      </Suspense>
+          }
+        >
+          <Physics gravity={[0, 0, 0]} timeStep="vary">
+            <PointerRepulsor reducedMotion={reducedMotion} />
+            {CROSS_SPECS.map((spec) => (
+              <CrossBody
+                key={spec.id}
+                spec={spec}
+                barGeometry={barGeometry}
+                capGeometry={capGeometry}
+                material={materials[spec.variant]}
+                reducedMotion={reducedMotion}
+                registerBody={registerBody}
+              />
+            ))}
+          </Physics>
+        </Suspense>
+      ) : (
+        <StaticCrossCluster
+          barGeometry={barGeometry}
+          capGeometry={capGeometry}
+          materials={materials}
+          reducedMotion={reducedMotion}
+        />
+      )}
     </>
   );
 }
@@ -305,7 +539,7 @@ interface HeroPhysicsProps {
  * Drop inside your HeroFrame container.
  * Renders via the shared SceneCanvas <View> with an automatic SVG fallback.
  */
-export function HeroPhysics({ className = "h-full w-full" }: HeroPhysicsProps) {
+export function HeroPhysics({ className = "h-full w-full" }: HeroPhysicsProps): React.JSX.Element {
   return (
     <SceneView
       interactive
