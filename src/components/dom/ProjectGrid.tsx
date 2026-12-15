@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { ProjectMeta } from "@/lib/mdx";
 import { CaseStudyOverlay } from "./CaseStudyOverlay";
@@ -13,6 +19,7 @@ export interface ProjectGridProps {
 export function ProjectGrid({ projects }: ProjectGridProps): React.JSX.Element {
   const router = useRouter();
   const pathname = usePathname();
+  const navigatedRef = useRef(false);
   const [transitionState, setTransitionState] = useState<{
     project: ProjectMeta;
     originPathname: string;
@@ -23,8 +30,16 @@ export function ProjectGrid({ projects }: ProjectGridProps): React.JSX.Element {
       ? transitionState.project
       : null;
 
+  useLayoutEffect(() => {
+    return () => {
+      navigatedRef.current = false;
+      setTransitionState(null);
+    };
+  }, []);
+
   useEffect(() => {
     const handlePageShow = () => {
+      navigatedRef.current = false;
       setTransitionState(null);
     };
     window.addEventListener("pageshow", handlePageShow);
@@ -34,6 +49,7 @@ export function ProjectGrid({ projects }: ProjectGridProps): React.JSX.Element {
   useEffect(() => {
     if (!activeProject) return;
     const safetyReset = window.setTimeout(() => {
+      navigatedRef.current = false;
       setTransitionState(null);
     }, 3000);
     return () => window.clearTimeout(safetyReset);
@@ -52,6 +68,7 @@ export function ProjectGrid({ projects }: ProjectGridProps): React.JSX.Element {
         return;
       }
       event?.preventDefault();
+      navigatedRef.current = false;
       setTransitionState({ project, originPathname: pathname });
     },
     [pathname]
@@ -59,6 +76,8 @@ export function ProjectGrid({ projects }: ProjectGridProps): React.JSX.Element {
 
   const handleCovered = useCallback(
     (project: ProjectMeta) => {
+      if (navigatedRef.current) return;
+      navigatedRef.current = true;
       router.push(`/projects/${project.slug}`);
     },
     [router]

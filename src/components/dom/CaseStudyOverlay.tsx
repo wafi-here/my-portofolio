@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useRef } from "react";
 import gsap from "gsap";
 import type { ProjectMeta } from "@/lib/mdx";
 import { useScenePreferences } from "@/components/canvas/SceneCanvas";
@@ -17,6 +17,15 @@ export function CaseStudyOverlay({
   const curtainRef = useRef<HTMLDivElement>(null);
   const onCoveredRef = useRef(onCovered);
   const { reducedMotion } = useScenePreferences();
+
+  useLayoutEffect(() => {
+    const curtain = curtainRef.current;
+    return () => {
+      if (!curtain) return;
+      gsap.killTweensOf(curtain);
+      gsap.set(curtain, { yPercent: 100 });
+    };
+  }, []);
 
   useEffect(() => {
     onCoveredRef.current = onCovered;

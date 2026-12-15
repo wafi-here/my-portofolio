@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import Link from "next/link";
 
 const NAV_ITEMS = [
@@ -19,6 +25,12 @@ export function HeaderNav(): React.JSX.Element {
 
   const closeMenu = useCallback(() => {
     setOpen(false);
+  }, []);
+
+  useLayoutEffect(() => {
+    return () => {
+      setOpen(false);
+    };
   }, []);
 
   useEffect(() => {

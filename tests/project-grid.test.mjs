@@ -63,3 +63,26 @@ test("Project detail page renders video player, reelClips switcher, repo pill, H
   assert.match(page, /← Back|Back to work/);
   assert.match(page, /HeaderNav|pt-24/);
 });
+
+test("ProjectGrid, CaseStudyOverlay, and HeaderNav reset transient state on navigation and Next.js Activity hide", () => {
+  const grid = fs.readFileSync(
+    path.join(root, "src/components/dom/ProjectGrid.tsx"),
+    "utf8"
+  );
+  const overlay = fs.readFileSync(
+    path.join(root, "src/components/dom/CaseStudyOverlay.tsx"),
+    "utf8"
+  );
+  const nav = fs.readFileSync(
+    path.join(root, "src/components/dom/HeaderNav.tsx"),
+    "utf8"
+  );
+
+  assert.match(grid, /useLayoutEffect/);
+  assert.match(grid, /useLayoutEffect\([\s\S]*setTransitionState\(null\)/);
+  assert.match(grid, /navigatedRef/);
+  assert.match(overlay, /useLayoutEffect/);
+  assert.match(overlay, /yPercent:\s*100/);
+  assert.match(nav, /useLayoutEffect/);
+  assert.match(nav, /setOpen\(false\)/);
+});
