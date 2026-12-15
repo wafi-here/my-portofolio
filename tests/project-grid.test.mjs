@@ -78,11 +78,17 @@ test("ProjectGrid, CaseStudyOverlay, and HeaderNav reset transient state on navi
     "utf8"
   );
 
-  assert.match(grid, /useLayoutEffect/);
-  assert.match(grid, /useLayoutEffect\([\s\S]*setTransitionState\(null\)/);
-  assert.match(grid, /navigatedRef/);
-  assert.match(overlay, /useLayoutEffect/);
-  assert.match(overlay, /yPercent:\s*100/);
-  assert.match(nav, /useLayoutEffect/);
-  assert.match(nav, /setOpen\(false\)/);
+  const gridLayoutEffect = grid.match(/useLayoutEffect\(\(\)\s*=>\s*\{[\s\S]*?\},\s*\[\]\);/);
+  assert.ok(gridLayoutEffect, "ProjectGrid must define useLayoutEffect cleanup");
+  assert.match(gridLayoutEffect[0], /return\s*\(\)\s*=>\s*\{[\s\S]*?setTransitionState\(null\)/);
+  assert.match(grid, /if\s*\(navigatedRef\.current\)\s*return;\s*\n\s*navigatedRef\.current\s*=\s*true;/);
+
+  const overlayLayoutEffect = overlay.match(/useLayoutEffect\(\(\)\s*=>\s*\{[\s\S]*?\},\s*\[\]\);/);
+  assert.ok(overlayLayoutEffect, "CaseStudyOverlay must define useLayoutEffect cleanup");
+  assert.match(overlayLayoutEffect[0], /gsap\.killTweensOf\(curtain\)/);
+  assert.match(overlayLayoutEffect[0], /yPercent:\s*100/);
+
+  const navLayoutEffect = nav.match(/useLayoutEffect\(\(\)\s*=>\s*\{[\s\S]*?\},\s*\[\]\);/);
+  assert.ok(navLayoutEffect, "HeaderNav must define useLayoutEffect cleanup");
+  assert.match(navLayoutEffect[0], /return\s*\(\)\s*=>\s*\{[\s\S]*?setOpen\(false\)/);
 });

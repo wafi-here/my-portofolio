@@ -9,7 +9,7 @@ import React, {
   useState,
 } from "react";
 import * as THREE from "three";
-import { useFrame, type ThreeEvent } from "@react-three/fiber";
+import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { PerspectiveCamera, useGLTF } from "@react-three/drei";
 import {
   BallCollider,
@@ -17,6 +17,7 @@ import {
   CuboidCollider,
   Physics,
   RigidBody,
+  useAfterPhysicsStep,
   type RapierRigidBody,
 } from "@react-three/rapier";
 import {
@@ -24,12 +25,20 @@ import {
   SharedStudioLights,
   useScenePreferences,
 } from "./SceneCanvas";
+import {
+  MAX_BODY_TILT_RAD,
+  MAX_BODY_YAW_RAD,
+  MAX_YAW_RAD,
+  REST_OFFSET_FALLBACK_X,
+  TARGET_MODEL_SIZE,
+  clampDragYaw,
+  clampEulerAndAngvel,
+  getHeroWallBounds,
+  getRestingHomeX,
+  getRestingHomeY,
+} from "./heroPhysicsMath";
 
 const MODEL_PATH = "/linux-char.glb";
-const TARGET_MODEL_SIZE = 2.95;
-const REST_OFFSET_FALLBACK_X = 3.45;
-const MAX_YAW_RAD = 0.55;
-const MAX_BODY_YAW_RAD = 0.78;
 
 const FLUID_VERTEX_SHADER = /* glsl */ `
   varying vec2 vUv;
@@ -226,8 +235,15 @@ function NormalizedLinuxModel() {
 }
 
 function StaticPlaceholderSculpture() {
+  const { viewport } = useThree();
+  const [initialPos] = useState<[number, number, number]>(() => [
+    getRestingHomeX(viewport.width),
+    getRestingHomeY(viewport.width),
+    0,
+  ]);
+
   return (
-    <group position={[REST_OFFSET_FALLBACK_X, 0, 0]}>
+    <group position={initialPos}>
       <mesh>
         <capsuleGeometry args={[0.74, 1.07, 16, 24]} />
         <meshStandardMaterial color="#10131a" roughness={0.35} metalness={0.2} />
@@ -248,15 +264,6 @@ interface InteractiveThrowState {
   pitch: number;
 }
 
-function getRestingHomeX(viewportWidth: number): number {
-  // On wide viewports rest cleanly to the right of "Wafi Annafis";
-  // on narrow viewports stay near center-right inside the bounds.
-  if (viewportWidth < 6) {
-    return THREE.MathUtils.clamp(viewportWidth * 0.2, 0.75, 1.65);
-  }
-  return THREE.MathUtils.clamp(viewportWidth * 0.28, 2.2, 4.1);
-}
-
 function StaticLinuxHero({
   reducedMotion,
   throwStateRef,
@@ -265,6 +272,12 @@ function StaticLinuxHero({
   throwStateRef: React.MutableRefObject<InteractiveThrowState>;
 }) {
   const groupRef = useRef<THREE.Group>(null);
+  const { viewport } = useThree();
+  const [initialPos] = useState<[number, number, number]>(() => [
+    getRestingHomeX(viewport.width),
+    getRestingHomeY(viewport.width),
+    0,
+  ]);
 
   useFrame((state, delta) => {
     const group = groupRef.current;
@@ -289,7 +302,7 @@ function StaticLinuxHero({
     }
 
     const homeX = getRestingHomeX(state.viewport.width);
-    const homeY = state.viewport.width < 6 ? -0.45 : 0;
+    const homeY = getRestingHomeY(state.viewport.width);
 
     const idleYaw = reducedMotion ? -0.15 : Math.sin(t * 0.45) * 0.16 - 0.12;
     const idlePitch = reducedMotion ? 0 : Math.sin(t * 0.6) * 0.05;
@@ -315,15 +328,15 @@ function StaticLinuxHero({
       group.rotation.x,
       THREE.MathUtils.clamp(
         throwStateRef.current.pitch + idlePitch + pointerPitch,
-        -0.65,
-        0.65
+        -MAX_BODY_TILT_RAD,
+        MAX_BODY_TILT_RAD
       ),
       damp
     );
   });
 
   return (
-    <group ref={groupRef} position={[REST_OFFSET_FALLBACK_X, 0, 0]}>
+    <group ref={groupRef} position={initialPos}>
       <NormalizedLinuxModel />
     </group>
   );
@@ -334,14 +347,20 @@ function StaticLinuxHero({
  * inside the full hero area when thrown, instead of disappearing off-screen.
  */
 function HeroViewportWalls() {
+  const { viewport } = useThree();
+  const [initialBounds] = useState(() =>
+    getHeroWallBounds(viewport.width, viewport.height)
+  );
   const leftWall = useRef<RapierRigidBody>(null);
   const rightWall = useRef<RapierRigidBody>(null);
   const topWall = useRef<RapierRigidBody>(null);
   const bottomWall = useRef<RapierRigidBody>(null);
 
-  useFrame(({ viewport }) => {
-    const halfW = Math.max(2.5, viewport.width / 2) + 0.65;
-    const halfH = Math.max(2, viewport.height / 2) + 0.65;
+  useFrame(({ viewport: currentViewport }) => {
+    const { halfW, halfH } = getHeroWallBounds(
+      currentViewport.width,
+      currentViewport.height
+    );
 
     leftWall.current?.setNextKinematicTranslation({ x: -halfW, y: 0, z: 0 });
     rightWall.current?.setNextKinematicTranslation({ x: halfW, y: 0, z: 0 });
@@ -351,16 +370,40 @@ function HeroViewportWalls() {
 
   return (
     <>
-      <RigidBody ref={leftWall} type="kinematicPosition" colliders={false} restitution={0.75}>
+      <RigidBody
+        ref={leftWall}
+        position={[-initialBounds.halfW, 0, 0]}
+        type="kinematicPosition"
+        colliders={false}
+        restitution={0.75}
+      >
         <CuboidCollider args={[0.5, 16, 4]} />
       </RigidBody>
-      <RigidBody ref={rightWall} type="kinematicPosition" colliders={false} restitution={0.75}>
+      <RigidBody
+        ref={rightWall}
+        position={[initialBounds.halfW, 0, 0]}
+        type="kinematicPosition"
+        colliders={false}
+        restitution={0.75}
+      >
         <CuboidCollider args={[0.5, 16, 4]} />
       </RigidBody>
-      <RigidBody ref={topWall} type="kinematicPosition" colliders={false} restitution={0.75}>
+      <RigidBody
+        ref={topWall}
+        position={[0, initialBounds.halfH, 0]}
+        type="kinematicPosition"
+        colliders={false}
+        restitution={0.75}
+      >
         <CuboidCollider args={[24, 0.5, 4]} />
       </RigidBody>
-      <RigidBody ref={bottomWall} type="kinematicPosition" colliders={false} restitution={0.75}>
+      <RigidBody
+        ref={bottomWall}
+        position={[0, -initialBounds.halfH, 0]}
+        type="kinematicPosition"
+        colliders={false}
+        restitution={0.75}
+      >
         <CuboidCollider args={[24, 0.5, 4]} />
       </RigidBody>
       {/* Keep Tux inside visible depth */}
@@ -383,23 +426,70 @@ function PhysicsLinuxHero({
   bodyRef: React.RefObject<RapierRigidBody | null>;
   throwStateRef: React.MutableRefObject<InteractiveThrowState>;
 }) {
+  const { viewport } = useThree();
+  const [initialPos] = useState<[number, number, number]>(() => [
+    getRestingHomeX(viewport.width),
+    getRestingHomeY(viewport.width),
+    0,
+  ]);
   const visualRef = useRef<THREE.Group>(null);
   const impulse = useMemo(() => new THREE.Vector3(), []);
-  const scratchQuat = useMemo(() => new THREE.Quaternion(), []);
-  const scratchEuler = useMemo(() => new THREE.Euler(0, 0, 0, "YXZ"), []);
-  const targetEuler = useMemo(() => new THREE.Euler(0, 0, 0, "YXZ"), []);
-  const targetQuat = useMemo(() => new THREE.Quaternion(), []);
-  const deltaQuat = useMemo(() => new THREE.Quaternion(), []);
+  const scratchRef = useRef({
+    quat: new THREE.Quaternion(),
+    euler: new THREE.Euler(0, 0, 0, "YXZ"),
+    targetEuler: new THREE.Euler(0, 0, 0, "YXZ"),
+    targetQuat: new THREE.Quaternion(),
+    deltaQuat: new THREE.Quaternion(),
+  });
+
+  // Clamp rotation immediately after each physics step and before Rapier syncs meshes
+  useAfterPhysicsStep(() => {
+    const api = bodyRef.current;
+    if (!api || reducedMotion) return;
+
+    const { quat: scratchQuat, euler: scratchEuler } = scratchRef.current;
+    const rot = api.rotation();
+    scratchQuat.set(rot.x, rot.y, rot.z, rot.w);
+    scratchEuler.setFromQuaternion(scratchQuat, "YXZ");
+
+    const av = api.angvel();
+    const clampedResult = clampEulerAndAngvel(scratchEuler, av);
+    if (!clampedResult.clamped) return;
+
+    scratchEuler.set(
+      clampedResult.euler.x,
+      clampedResult.euler.y,
+      clampedResult.euler.z,
+      "YXZ"
+    );
+    scratchQuat.setFromEuler(scratchEuler);
+    api.setRotation(
+      {
+        x: scratchQuat.x,
+        y: scratchQuat.y,
+        z: scratchQuat.z,
+        w: scratchQuat.w,
+      },
+      true
+    );
+    api.setAngvel(clampedResult.angvel, true);
+  });
 
   useFrame((state, delta) => {
     const api = bodyRef.current;
     const dt = Math.min(delta, 0.05);
     const throwState = throwStateRef.current;
+    const {
+      quat: scratchQuat,
+      targetEuler,
+      targetQuat,
+      deltaQuat,
+    } = scratchRef.current;
 
     if (api && !reducedMotion) {
       const t = api.translation();
       const homeX = getRestingHomeX(state.viewport.width);
-      const homeY = state.viewport.width < 6 ? -0.45 : 0;
+      const homeY = getRestingHomeY(state.viewport.width);
 
       if (throwState.dragging) {
         // Carry Tux smoothly toward cursor while dragging
@@ -421,45 +511,14 @@ function PhysicsLinuxHero({
         api.applyImpulse(impulse, true);
       }
 
-      // Clamp rigid-body rotation so Tux never turns his back on the visitor
+      // Soft uprighting torque toward user look/idle pose facing +Z
       const rot = api.rotation();
       scratchQuat.set(rot.x, rot.y, rot.z, rot.w);
-      scratchEuler.setFromQuaternion(scratchQuat, "YXZ");
-      if (
-        Math.abs(scratchEuler.y) > MAX_BODY_YAW_RAD ||
-        Math.abs(scratchEuler.x) > 0.65 ||
-        Math.abs(scratchEuler.z) > 0.65
-      ) {
-        scratchEuler.x = THREE.MathUtils.clamp(scratchEuler.x, -0.65, 0.65);
-        scratchEuler.y = THREE.MathUtils.clamp(
-          scratchEuler.y,
-          -MAX_BODY_YAW_RAD,
-          MAX_BODY_YAW_RAD
-        );
-        scratchEuler.z = THREE.MathUtils.clamp(scratchEuler.z, -0.65, 0.65);
-        scratchQuat.setFromEuler(scratchEuler);
-        api.setRotation(
-          {
-            x: scratchQuat.x,
-            y: scratchQuat.y,
-            z: scratchQuat.z,
-            w: scratchQuat.w,
-          },
-          true
-        );
-        const av = api.angvel();
-        api.setAngvel(
-          { x: av.x * 0.4, y: av.y * 0.2, z: av.z * 0.4 },
-          true
-        );
-      }
-
-      // Soft uprighting torque toward user look/idle pose facing +Z
       targetEuler.set(
         THREE.MathUtils.clamp(
           throwState.pitch - state.pointer.y * 0.16,
-          -0.65,
-          0.65
+          -MAX_BODY_TILT_RAD,
+          MAX_BODY_TILT_RAD
         ),
         THREE.MathUtils.clamp(
           throwState.yaw +
@@ -496,7 +555,7 @@ function PhysicsLinuxHero({
   return (
     <RigidBody
       ref={bodyRef}
-      position={[REST_OFFSET_FALLBACK_X, 0, 0]}
+      position={initialPos}
       linearDamping={1.25}
       angularDamping={1.65}
       restitution={0.78}
@@ -631,11 +690,7 @@ export function HeroPhysicsScene() {
       state.worldX = e.point.x;
       state.worldY = e.point.y;
       state.lastTimestamp = now;
-      state.yaw = THREE.MathUtils.clamp(
-        state.yaw + dx * 0.18,
-        -MAX_YAW_RAD,
-        MAX_YAW_RAD
-      );
+      state.yaw = clampDragYaw(state.yaw, dx);
     },
     [reducedMotion]
   );
