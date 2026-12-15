@@ -26,8 +26,10 @@ import {
 } from "./SceneCanvas";
 
 const MODEL_PATH = "/linux-char.glb";
-const TARGET_MODEL_SIZE = 2.2;
-const REST_OFFSET_FALLBACK_X = 2.25;
+const TARGET_MODEL_SIZE = 2.95;
+const REST_OFFSET_FALLBACK_X = 3.45;
+const MAX_YAW_RAD = 0.55;
+const MAX_BODY_YAW_RAD = 0.78;
 
 const FLUID_VERTEX_SHADER = /* glsl */ `
   varying vec2 vUv;
@@ -227,7 +229,7 @@ function StaticPlaceholderSculpture() {
   return (
     <group position={[REST_OFFSET_FALLBACK_X, 0, 0]}>
       <mesh>
-        <capsuleGeometry args={[0.55, 0.8, 16, 24]} />
+        <capsuleGeometry args={[0.74, 1.07, 16, 24]} />
         <meshStandardMaterial color="#10131a" roughness={0.35} metalness={0.2} />
       </mesh>
     </group>
@@ -250,9 +252,9 @@ function getRestingHomeX(viewportWidth: number): number {
   // On wide viewports rest cleanly to the right of "Wafi Annafis";
   // on narrow viewports stay near center-right inside the bounds.
   if (viewportWidth < 6) {
-    return THREE.MathUtils.clamp(viewportWidth * 0.18, 0.6, 1.4);
+    return THREE.MathUtils.clamp(viewportWidth * 0.2, 0.75, 1.65);
   }
-  return THREE.MathUtils.clamp(viewportWidth * 0.23, 1.5, 3.1);
+  return THREE.MathUtils.clamp(viewportWidth * 0.28, 2.2, 4.1);
 }
 
 function StaticLinuxHero({
@@ -272,13 +274,27 @@ function StaticLinuxHero({
     const damp = reducedMotion ? 1 : 1 - Math.exp(-dt * 7);
     const t = state.clock.getElapsedTime();
 
-    const homeX = getRestingHomeX(state.viewport.width);
-    const homeY = state.viewport.width < 6 ? -0.35 : 0;
+    if (!throwStateRef.current.dragging && !reducedMotion) {
+      const returnLerp = 1 - Math.exp(-dt * 4);
+      throwStateRef.current.yaw = THREE.MathUtils.lerp(
+        throwStateRef.current.yaw,
+        0,
+        returnLerp
+      );
+      throwStateRef.current.pitch = THREE.MathUtils.lerp(
+        throwStateRef.current.pitch,
+        0,
+        returnLerp
+      );
+    }
 
-    const idleYaw = reducedMotion ? -0.25 : Math.sin(t * 0.45) * 0.2 - 0.18;
+    const homeX = getRestingHomeX(state.viewport.width);
+    const homeY = state.viewport.width < 6 ? -0.45 : 0;
+
+    const idleYaw = reducedMotion ? -0.15 : Math.sin(t * 0.45) * 0.16 - 0.12;
     const idlePitch = reducedMotion ? 0 : Math.sin(t * 0.6) * 0.05;
-    const pointerYaw = reducedMotion ? 0 : state.pointer.x * 0.3;
-    const pointerPitch = reducedMotion ? 0 : -state.pointer.y * 0.18;
+    const pointerYaw = reducedMotion ? 0 : state.pointer.x * 0.28;
+    const pointerPitch = reducedMotion ? 0 : -state.pointer.y * 0.16;
 
     group.position.x = THREE.MathUtils.lerp(group.position.x, homeX, damp);
     group.position.y = THREE.MathUtils.lerp(
@@ -288,7 +304,11 @@ function StaticLinuxHero({
     );
     group.rotation.y = THREE.MathUtils.lerp(
       group.rotation.y,
-      throwStateRef.current.yaw + idleYaw + pointerYaw,
+      THREE.MathUtils.clamp(
+        throwStateRef.current.yaw + idleYaw + pointerYaw,
+        -MAX_BODY_YAW_RAD,
+        MAX_BODY_YAW_RAD
+      ),
       damp
     );
     group.rotation.x = THREE.MathUtils.lerp(
@@ -320,8 +340,8 @@ function HeroViewportWalls() {
   const bottomWall = useRef<RapierRigidBody>(null);
 
   useFrame(({ viewport }) => {
-    const halfW = Math.max(2.5, viewport.width / 2) + 0.45;
-    const halfH = Math.max(2, viewport.height / 2) + 0.45;
+    const halfW = Math.max(2.5, viewport.width / 2) + 0.65;
+    const halfH = Math.max(2, viewport.height / 2) + 0.65;
 
     leftWall.current?.setNextKinematicTranslation({ x: -halfW, y: 0, z: 0 });
     rightWall.current?.setNextKinematicTranslation({ x: halfW, y: 0, z: 0 });
@@ -344,10 +364,10 @@ function HeroViewportWalls() {
         <CuboidCollider args={[24, 0.5, 4]} />
       </RigidBody>
       {/* Keep Tux inside visible depth */}
-      <RigidBody type="fixed" position={[0, 0, -2.5]} colliders={false} restitution={0.6}>
+      <RigidBody type="fixed" position={[0, 0, -3]} colliders={false} restitution={0.6}>
         <CuboidCollider args={[24, 16, 0.5]} />
       </RigidBody>
-      <RigidBody type="fixed" position={[0, 0, 2.5]} colliders={false} restitution={0.6}>
+      <RigidBody type="fixed" position={[0, 0, 3]} colliders={false} restitution={0.6}>
         <CuboidCollider args={[24, 16, 0.5]} />
       </RigidBody>
     </>
@@ -365,6 +385,11 @@ function PhysicsLinuxHero({
 }) {
   const visualRef = useRef<THREE.Group>(null);
   const impulse = useMemo(() => new THREE.Vector3(), []);
+  const scratchQuat = useMemo(() => new THREE.Quaternion(), []);
+  const scratchEuler = useMemo(() => new THREE.Euler(0, 0, 0, "YXZ"), []);
+  const targetEuler = useMemo(() => new THREE.Euler(0, 0, 0, "YXZ"), []);
+  const targetQuat = useMemo(() => new THREE.Quaternion(), []);
+  const deltaQuat = useMemo(() => new THREE.Quaternion(), []);
 
   useFrame((state, delta) => {
     const api = bodyRef.current;
@@ -374,7 +399,7 @@ function PhysicsLinuxHero({
     if (api && !reducedMotion) {
       const t = api.translation();
       const homeX = getRestingHomeX(state.viewport.width);
-      const homeY = state.viewport.width < 6 ? -0.35 : 0;
+      const homeY = state.viewport.width < 6 ? -0.45 : 0;
 
       if (throwState.dragging) {
         // Carry Tux smoothly toward cursor while dragging
@@ -382,6 +407,13 @@ function PhysicsLinuxHero({
         const pullY = (throwState.worldY - t.y) * 14;
         api.setLinvel({ x: pullX, y: pullY, z: -t.z * 8 }, true);
       } else {
+        const returnLerp = 1 - Math.exp(-dt * 4);
+        throwState.yaw = THREE.MathUtils.lerp(throwState.yaw, 0, returnLerp);
+        throwState.pitch = THREE.MathUtils.lerp(
+          throwState.pitch,
+          0,
+          returnLerp
+        );
         // Gentle return spring so throws glide all the way across the hero before drifting home
         impulse
           .set(homeX - t.x, homeY - t.y, -t.z)
@@ -389,23 +421,59 @@ function PhysicsLinuxHero({
         api.applyImpulse(impulse, true);
       }
 
-      // Soft uprighting torque toward user look/idle pose
+      // Clamp rigid-body rotation so Tux never turns his back on the visitor
       const rot = api.rotation();
-      const currentQuat = new THREE.Quaternion(rot.x, rot.y, rot.z, rot.w);
-      const targetEuler = new THREE.Euler(
+      scratchQuat.set(rot.x, rot.y, rot.z, rot.w);
+      scratchEuler.setFromQuaternion(scratchQuat, "YXZ");
+      if (
+        Math.abs(scratchEuler.y) > MAX_BODY_YAW_RAD ||
+        Math.abs(scratchEuler.x) > 0.65 ||
+        Math.abs(scratchEuler.z) > 0.65
+      ) {
+        scratchEuler.x = THREE.MathUtils.clamp(scratchEuler.x, -0.65, 0.65);
+        scratchEuler.y = THREE.MathUtils.clamp(
+          scratchEuler.y,
+          -MAX_BODY_YAW_RAD,
+          MAX_BODY_YAW_RAD
+        );
+        scratchEuler.z = THREE.MathUtils.clamp(scratchEuler.z, -0.65, 0.65);
+        scratchQuat.setFromEuler(scratchEuler);
+        api.setRotation(
+          {
+            x: scratchQuat.x,
+            y: scratchQuat.y,
+            z: scratchQuat.z,
+            w: scratchQuat.w,
+          },
+          true
+        );
+        const av = api.angvel();
+        api.setAngvel(
+          { x: av.x * 0.4, y: av.y * 0.2, z: av.z * 0.4 },
+          true
+        );
+      }
+
+      // Soft uprighting torque toward user look/idle pose facing +Z
+      targetEuler.set(
         THREE.MathUtils.clamp(
           throwState.pitch - state.pointer.y * 0.16,
           -0.65,
           0.65
         ),
-        throwState.yaw +
-          state.pointer.x * 0.28 +
-          Math.sin(state.clock.getElapsedTime() * 0.45) * 0.12 -
-          0.16,
-        0
+        THREE.MathUtils.clamp(
+          throwState.yaw +
+            state.pointer.x * 0.28 +
+            Math.sin(state.clock.getElapsedTime() * 0.45) * 0.1 -
+            0.1,
+          -MAX_YAW_RAD - 0.2,
+          MAX_YAW_RAD + 0.2
+        ),
+        0,
+        "YXZ"
       );
-      const targetQuat = new THREE.Quaternion().setFromEuler(targetEuler);
-      const deltaQuat = targetQuat.multiply(currentQuat.invert());
+      targetQuat.setFromEuler(targetEuler);
+      deltaQuat.copy(targetQuat).multiply(scratchQuat.invert());
       if (deltaQuat.w < 0) {
         deltaQuat.set(-deltaQuat.x, -deltaQuat.y, -deltaQuat.z, -deltaQuat.w);
       }
@@ -435,7 +503,7 @@ function PhysicsLinuxHero({
       friction={0.3}
       colliders={false}
     >
-      <CapsuleCollider args={[0.55, 0.62]} />
+      <CapsuleCollider args={[0.74, 0.83]} />
       <group ref={visualRef}>
         <NormalizedLinuxModel />
       </group>
@@ -491,7 +559,7 @@ export function HeroPhysicsScene() {
     velX: 0,
     velY: 0,
     lastTimestamp: 0,
-    yaw: -0.15,
+    yaw: -0.12,
     pitch: 0.04,
   });
 
@@ -563,7 +631,11 @@ export function HeroPhysicsScene() {
       state.worldX = e.point.x;
       state.worldY = e.point.y;
       state.lastTimestamp = now;
-      state.yaw += dx * 0.25;
+      state.yaw = THREE.MathUtils.clamp(
+        state.yaw + dx * 0.18,
+        -MAX_YAW_RAD,
+        MAX_YAW_RAD
+      );
     },
     [reducedMotion]
   );
@@ -580,10 +652,9 @@ export function HeroPhysicsScene() {
     if (!api) return;
 
     if (wasClick) {
-      // Playful hop + spin on click
-      state.yaw += Math.PI * 0.5;
-      api.applyImpulse({ x: -3.5, y: 6.5, z: 0.4 }, true);
-      api.applyTorqueImpulse({ x: 0.5, y: 7.5, z: -0.4 }, true);
+      // Playful hop + gentle wobble on click while staying front-facing
+      api.applyImpulse({ x: -1.8, y: 6.2, z: 0.3 }, true);
+      api.applyTorqueImpulse({ x: 0.4, y: 1.4, z: -0.6 }, true);
     } else {
       // Launch Tux across the full hero stage along the throw vector
       const throwVx = THREE.MathUtils.clamp(state.velX, -24, 24);

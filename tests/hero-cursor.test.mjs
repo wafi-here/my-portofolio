@@ -32,3 +32,28 @@ test("HeroPhysics defers Rapier Physics mount, loads linux-char.glb, and include
   assert.match(hero, /ShaderMaterial|shaderMaterial/);
   assert.match(hero, /physicsReady|setTimeout|requestIdleCallback/);
 });
+
+test("HeroFrame keeps headline on one line and HeroPhysics scales Tux larger, places resting X beside name, and clamps yaw front-facing", () => {
+  const heroFrame = fs.readFileSync(
+    path.join(root, "src/components/dom/HeroFrame.tsx"),
+    "utf8"
+  );
+  const heroPhysics = fs.readFileSync(
+    path.join(root, "src/components/canvas/HeroPhysics.tsx"),
+    "utf8"
+  );
+
+  assert.match(heroFrame, /whitespace-nowrap/);
+  assert.match(heroFrame, /clamp\(2\.5rem,\s*7\.2vw,\s*6\.25rem\)/);
+
+  const sizeMatch = heroPhysics.match(/const TARGET_MODEL_SIZE\s*=\s*([0-9.]+)/);
+  assert.ok(sizeMatch && Number(sizeMatch[1]) >= 2.8, "TARGET_MODEL_SIZE must be scaled up (>= 2.8)");
+
+  const offsetMatch = heroPhysics.match(/const REST_OFFSET_FALLBACK_X\s*=\s*([0-9.]+)/);
+  assert.ok(offsetMatch && Number(offsetMatch[1]) >= 3.2, "REST_OFFSET_FALLBACK_X must sit clear right of headline");
+
+  assert.equal(/yaw\s*\+=\s*Math\.PI\s*\*\s*0\.5/.test(heroPhysics), false, "must not add 90deg click yaw spin");
+  assert.match(heroPhysics, /MAX_YAW_RAD/);
+  assert.match(heroPhysics, /MAX_BODY_YAW_RAD/);
+  assert.match(heroPhysics, /setRotation/);
+});

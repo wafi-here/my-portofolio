@@ -45,8 +45,8 @@ export function HeroFrame({
           <div className="relative my-4 grid flex-1 grid-cols-1 items-center">
             <div className="pointer-events-none relative z-10 space-y-4">
               <h1
-                className="max-w-[10ch] font-bold leading-[0.92] tracking-[-0.045em] text-[#0e1015]"
-                style={{ fontSize: "clamp(3.25rem, 10vw, 8.75rem)" }}
+                className="font-bold leading-[0.94] tracking-[-0.045em] text-[#0e1015] sm:whitespace-nowrap"
+                style={{ fontSize: "clamp(2.5rem, 7.2vw, 6.25rem)" }}
               >
                 Wafi Annafis
               </h1>
